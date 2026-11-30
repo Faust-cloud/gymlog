@@ -112,11 +112,11 @@ body.timer-on.kb #hpill{display:inline-block}
 .secth{font-size:13px;font-weight:700;color:var(--sub);margin:14px 4px 2px}
 input.bad{border-color:var(--danger)!important;box-shadow:0 0 0 2px var(--danger)}
 .addset{width:100%;margin-top:8px;border:1px dashed var(--line);background:none}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--tab);transform:translateZ(0);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--tab);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tabs button{flex:1;min-height:58px;background:none;border:0;color:var(--sub);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .tabs button.on{color:var(--acc)}
 .tabs svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#timer{display:none;position:fixed;z-index:19;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 6px 0 0;box-shadow:0 4px 16px rgba(0,0,0,.2);overflow:hidden;transform:translateZ(0)}
+#timer{display:none;position:fixed;z-index:19;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 6px 0 0;box-shadow:0 4px 16px rgba(0,0,0,.2);overflow:hidden}
 body.timer-on #timer{display:block}
 #timer .row{display:flex;gap:6px;align-items:center;min-height:58px}
 .tnum{flex:1;min-width:0;border:0;background:none;text-align:left;padding:4px 10px;line-height:1.1}
@@ -231,7 +231,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '11.28.2';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '11.30.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -1756,21 +1756,36 @@ function render() {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b, e); });
 setInterval(() => { if (S.timer) renderTimer(); if (S.iv) renderIv(); updElapsed(); autoEnd(); }, 500);
-/* 切回 App：iOS 刚恢复页面时还在重新排版，这时立刻改页面容易出现错位、撕裂。
-   等两帧再刷新；顺便清掉离开时没来得及收起的“键盘弹出”状态，并校正可见区域。
-   提示音不在这里重新生成（不是点击，iOS 不让播，还会白白卡一下），等下一次点屏幕再接上 */
-let resumeQ = false;
+/* 切后台/切回 App 修复 iOS PWA 画面错乱：
+   1. 切后台时主动 blur 输入框并清掉 kb 状态，防止 iOS 后台收起键盘不触发 focusout 导致底部栏消失；
+   2. 切回时在 2 帧后和 300ms（iOS 切换动画结束）分两次强制重算视口变量并触发 fixed 重排；
+   3. 不再在 document.hidden 时偷偷 reload，避免 iOS 挂起中途刷新造成半渲染撕裂。 */
+let resumeQ = false, resumeT = 0;
+function snapLayout() {
+  if (isField(document.activeElement) && (!window.visualViewport || visualViewport.height >= window.innerHeight - 80)) {
+    try { document.activeElement.blur(); } catch (e) {}
+  }
+  if (!isField(document.activeElement)) document.body.classList.remove('kb');
+  vvT = -1; vvH = -1; syncVV();
+  window.scrollTo(window.scrollX, window.scrollY);
+}
 function onResume() {
   if (resumeQ) return; resumeQ = true;
+  clearTimeout(resumeT);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     resumeQ = false;
-    if (!isField(document.activeElement)) document.body.classList.remove('kb');
-    syncVV(); if (AC) AC.resume().catch(() => {});
+    snapLayout();
+    if (AC) AC.resume().catch(() => {});
     renderTimer(); updElapsed(); if (tab === 'progress') drawChart();
-    setTimeout(autoEnd, 400);
+    resumeT = setTimeout(() => { snapLayout(); autoEnd(); }, 320);
   }));
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) onResume(); });
+function onHide() {
+  if (isField(document.activeElement)) { try { document.activeElement.blur(); } catch (e) {} }
+  document.body.classList.remove('kb');
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); else onResume(); });
+window.addEventListener('pagehide', onHide);
 window.addEventListener('pageshow', onResume);
 // 按界面语言改写页面里写死的文字
 document.documentElement.lang = L('zh-CN', 'en'); document.title = L('练习记录', 'gymlog');
@@ -1786,16 +1801,9 @@ setTimeout(() => { autoEnd(); if (S.active && !document.querySelector('.ov')) to
 
 /* ========== 离线支持 ========== */
 // 只有 https / localhost 能注册 Service Worker；双击打开本地文件时自动跳过，不影响使用
+// 新版缓存就绪后不在后台静默 reload（iOS PWA 挂起刷新容易导致画面撕裂），下次重开或点「检查更新」即生效
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
-  // 新版离线缓存接管后刷新一次。只在页面切到后台时悄悄刷，用户看不到白屏闪一下；手动「检查更新」照常立刻刷新
-  const hadCtrl = !!navigator.serviceWorker.controller;
-  let reloaded = false;
-  const busy = () => S.iv || (S.timer && S.timer.end > Date.now() - 60000) || document.querySelector('.ov') || document.body.classList.contains('kb');
-  let pending = false;
-  const tryReload = () => { if (reloaded || busy()) return; reloaded = true; location.reload(); };
-  document.addEventListener('visibilitychange', () => { if (pending && document.hidden) tryReload(); });
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl) pending = true; });
 }
 // 手动更新：清掉离线缓存后从网上重新加载。训练数据存在别处，不受影响
 A.update = async () => {
