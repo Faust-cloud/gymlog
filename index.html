@@ -231,7 +231,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '11.30.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '12.09.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -284,38 +284,43 @@ const ALIAS = { b4: '哑铃上斜卧推', b12: '单手哑铃划船', b16: '杠�
 const SAME = { '保加利亚分腿蹲': ['保加利亚单腿蹲', '保加利亚蹲'], '仰卧臂屈伸': ['仰卧臂屈伸（哑铃）', '碎颅者'], '高脚杯深蹲': ['高脚杯蹲'], '腿弯举': ['坐姿腿弯举', '俯卧腿弯举'], '器械推胸': ['坐姿推胸', '胸推机'], '器械推肩': ['坐姿推肩', '肩推机'], '帕洛夫推举': ['龙门架帕洛夫推举'], '史密斯深蹲': ['史密斯架深蹲'] };
 const builtins = () => BUILTIN.map(([cat, name], i) => ({ id: 'b' + (i + 1), name, cat, bw: BW.has(name), timed: TIMED.has(name), custom: false }));
 // 默认 A/B 上下肢模板（可在「管理」里删除或随时恢复）
+const TPL_REV = 2;
 const defTemplates = () => [
   {
     id: 't_a_ul',
     name: L('A 日 · 纯上肢（拮抗超级组）', 'Day A · Upper (Antagonist)'),
-    pre: L('练前 4 分钟（不记 App）：鸟狗式 1×6/侧 · 侧平板 1×30 秒/侧。不累再加弯举↔下压；每周 1 次末尾加单车冲刺。', '4-min warm-up: Bird-dog 1×6/side · Side plank 1×30s/side. Optional arms at end; 1×/wk finish with bike sprints.'),
+    pre: L('练前 4 分钟（不记 App）：鸟狗式单侧连做 6 次×停 6-8 秒（先绷腹、握拳、脚跟后蹬）· 侧平板 3×10 秒/侧（肩累改屈膝）。本课封顶 20 组，默认砍掉手臂；试大重量未完成请标热身组或不记。', '4-min warm-up (no need to log): Bird-dog 6/side × 6-8s hold · Side plank 3×10s/side. Cap at 20 sets, arms optional; mark failed heavy trials as warm-up or skip.'),
     items: [
-      { exId: 'b46', sets: 4, ss: true, note: L('3-4×6-10 · 主项不冲 3-4RM', '3-4×6-10 · avoid 3-4RM grinding') },
-      { exId: 'b8', sets: 4, note: L('3-4 组 · 主项控节奏', '3-4 sets · controlled reps') },
-      { exId: 'b47', sets: 3, ss: true, note: L('3×8-10', '3×8-10') },
-      { exId: 'b11', sets: 3, note: L('3×8-12 · 划船不加第 5 组', '3×8-12 · cap at 3-4 sets') },
-      { exId: 'b35', sets: 3, ss: true, note: L('2-3×10-14 · 轻重量走控制，不冲 <8 次', '2-3×10-14 · light & controlled, stay ≥8') },
-      { exId: 'b24', sets: 3, note: L('2-3×12-15 · 轻重量走控制', '2-3×12-15 · light & controlled') }
+      { exId: 'c_mchest', sets: 4, ss: true, note: L('4×6-10 · 第1-2组上 80kg 试 6-8 次，后回 75kg', '4×6-10 · sets 1-2 try 80kg for 6-8, then 75kg') },
+      { exId: 'b8', sets: 4, note: L('4 组 · 第1-2组冲 9-10 次（或挂 2.5-5kg）', '4 sets · sets 1-2 push 9-10 reps (or +2.5-5kg)') },
+      { exId: 'c_mshp', sets: 4, ss: true, note: L('4×8-10 · 45kg 冲满 4×10 再加重', '4×8-10 · hit 4×10 at 45kg before adding weight') },
+      { exId: 'b11', sets: 4, note: L('4×8-12 · 40kg 稳到 10-12 次，不加第 5 组', '4×8-12 · lock 10-12 reps at 40kg, max 4 sets') },
+      { exId: 'b35', sets: 2, ss: true, note: L('2×10-14 · 10kg 走控制，不冲 <8 次', '2×10-14 · controlled 10kg, stay ≥8 reps') },
+      { exId: 'b24', sets: 2, note: L('2×12-15 · 锁死 33kg，全组满 15 次再在下次第 1 组试重', '2×12-15 · hold 33kg until all sets hit 15') }
     ]
   },
   {
     id: 't_b_ul',
     name: L('B 日 · 纯下肢 + 核心', 'Day B · Lower + Core'),
-    pre: L('练前 5 分钟（不记 App）：鸟狗式 1×6/侧 · 侧平板 1×30 秒/侧 · 跪姿顶墙压脚踝 1 分钟。红线：B 日绝不碰上肢器械。', '5-min warm-up: Bird-dog 1×6/side · Side plank 1×30s/side · Ankle wall stretch 1 min. No upper-body machines.'),
+    pre: L('练前 5 分钟（不记 App）：鸟狗式 6×6-8 秒/侧 · 侧平板 3×10 秒/侧 · 跪姿顶墙压脚踝 10-12 次/侧。红线：B 日禁碰上肢器械与坐姿腿屈伸。', '5-min warm-up: Bird-dog 6×6-8s/side · Side plank 3×10s/side · Ankle wall stretch 10-12/side. No upper machines or leg extensions.'),
     items: [
-      { exId: 'b19', sets: 3, note: L('3×10-12 · 坐姿优先，滚轴在脚后跟后方往回勾', '3×10-12 · seated preferred, pad behind heel') },
-      { exId: 'b16', sets: 3, note: L('3-4×8-12 · 架上出杠、贴腿滑、零弯腰', '3-4×8-12 · rack start, close to legs, neutral spine') },
-      { exId: 'b49', sets: 3, note: L('3-4×8-10 · 换单腿蹲封顶 3 组、休 2.5 分、垫脚跟', '3-4×8-10 · or BSS max 3 sets, 2.5m rest, heel elevated') },
-      { exId: 'b48', sets: 3, ss: true, note: L('3×8-12/侧 · 抗旋转核心', '3×8-12/side · anti-rotation core') },
-      { exId: 'b32', sets: 3, note: L('3 组 · 练完立刻做小腿拉伸（直腿+屈膝共 2 分钟）', '3 sets · finish with 2-min calf stretch') }
+      { exId: 'b16', sets: 4, note: L('4-5×8-12 · 双腿哑铃 12.5-15kg×2 起（架上站着拿放、贴腿滑、零弯腰）；无腿弯举机时做满 5 组', '4-5×8-12 · DB 12.5-15kg×2 from rack, close to legs, neutral spine; 5 sets if no leg curl') },
+      { exId: 'b49', sets: 4, note: L('3-4×8-10 · 与保加利亚单腿蹲（封顶 3 组）/ 腿举隔次轮换，谁空做谁', '3-4×8-10 · rotate with BSS (max 3 sets) / Leg Press, pick whichever is free') },
+      { exId: 'b19', sets: 3, note: L('可选 3×10-12 · 确认有腿弯举机就做；没有则跳过，把 RDL 加到 5 组', 'Optional 3×10-12 · do if machine is available, otherwise skip and do 5 sets RDL') },
+      { exId: 'b45', sets: 3, ss: true, note: L('3×30-40 秒/侧 · 20-25kg 挺直不歪（练前核心做足时可省）', '3×30-40s/side · 20-25kg stay upright (optional if core warm-up was thorough)') },
+      { exId: 'b32', sets: 3, note: L('3 组 · 慢放 2-3 秒或直腿升级；练完做小腿拉伸 2 分钟', '3 sets · 2-3s eccentric or straight-leg; finish with 2-min calf stretch') }
     ]
   }
 ];
-// 把模板里的内置 ID 匹配到用户实际动作库（如果用户以前自建过同名动作，优先连到老动作保留历史成绩）
+const TPL_FALLBACK = { c_mchest: 'b46', c_mshp: 'b47' };
+// 把模板里的 ID 匹配到用户实际动作库（优先精确匹配已有 ID，找不到再按内置/别名兜底）
 function resolveTplEx(exId) {
   const exact = S.exercises.find(e => e.id === exId && !e.deleted);
   if (exact) return exact;
-  const b = builtins().find(x => x.id === exId);
+  const fid = TPL_FALLBACK[exId] || exId;
+  const fb = S.exercises.find(e => e.id === fid && !e.deleted);
+  if (fb) return fb;
+  const b = builtins().find(x => x.id === fid);
   if (b) {
     const names = [b.name, ...(SAME[b.name] || [])];
     const hit = S.exercises.find(e => !e.deleted && names.includes(e.name));
@@ -323,7 +328,7 @@ function resolveTplEx(exId) {
   }
   return exById(exId);
 }
-const defState = () => ({ version: VER, exercises: builtins(), templates: defTemplates(), workouts: [], active: null, timer: null, iv: null, settings: { rest: 90, lastBackup: null, sound: 'bg' } });
+const defState = () => ({ version: VER, exercises: builtins(), templates: defTemplates(), workouts: [], active: null, timer: null, iv: null, settings: { rest: 90, lastBackup: null, sound: 'bg', tplRev: TPL_REV } });
 
 // 以后升级数据结构时在这里按 version 逐级迁移
 function migrate(d) {
@@ -345,6 +350,18 @@ function migrate(d) {
   s.timer = d.timer || null;
   s.iv = d.iv && IV[d.iv.kind] && IV[d.iv.kind].plan ? d.iv : null;
   s.settings = Object.assign(s.settings, d.settings || {});
+  // 一次性安全迁移：把 localStorage 里旧版 t_a_ul / t_b_ul 同步到新版，不触碰 workouts / exercises / 其余设置
+  if ((d.settings && d.settings.tplRev || 0) < TPL_REV) {
+    const defs = Object.fromEntries(defTemplates().map(t => [t.id, t]));
+    const seen = new Set();
+    s.templates = s.templates.map(t => {
+      if (t && defs[t.id]) { seen.add(t.id); return defs[t.id]; }
+      return t;
+    });
+    ['t_a_ul', 't_b_ul'].forEach(id => { if (!seen.has(id)) s.templates.push(defs[id]); });
+    s.settings.tplRev = TPL_REV;
+    s._tplMigrated = true;
+  }
   s.version = VER;
   return s;
 }
@@ -1792,6 +1809,7 @@ document.documentElement.lang = L('zh-CN', 'en'); document.title = L('练习记�
 document.querySelectorAll('#tabs button span').forEach(s => { s.textContent = TITLES[s.parentNode.dataset.tab]; });
 [['[data-d="-15"]', L('减 15 秒', 'Minus 15 seconds')], ['[data-d="15"]', L('加 15 秒', 'Plus 15 seconds')]].forEach(([q, t]) => $('#timer ' + q).setAttribute('aria-label', t));
 S = load();
+if (S._tplMigrated) { delete S._tplMigrated; save(); }
 applyAudioSession(); syncVV();
 render();
 // 打开时先看是不是早该结束了；没结束才提示“已恢复”
