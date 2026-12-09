@@ -231,7 +231,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '12.09.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '12.09.2';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -284,17 +284,18 @@ const ALIAS = { b4: '哑铃上斜卧推', b12: '单手哑铃划船', b16: '杠�
 const SAME = { '保加利亚分腿蹲': ['保加利亚单腿蹲', '保加利亚蹲'], '仰卧臂屈伸': ['仰卧臂屈伸（哑铃）', '碎颅者'], '高脚杯深蹲': ['高脚杯蹲'], '腿弯举': ['坐姿腿弯举', '俯卧腿弯举'], '器械推胸': ['坐姿推胸', '胸推机'], '器械推肩': ['坐姿推肩', '肩推机'], '帕洛夫推举': ['龙门架帕洛夫推举'], '史密斯深蹲': ['史密斯架深蹲'] };
 const builtins = () => BUILTIN.map(([cat, name], i) => ({ id: 'b' + (i + 1), name, cat, bw: BW.has(name), timed: TIMED.has(name), custom: false }));
 // 默认 A/B 上下肢模板（可在「管理」里删除或随时恢复）
-const TPL_REV = 2;
+const TPL_REV = 3;
 const defTemplates = () => [
   {
     id: 't_a_ul',
     name: L('A 日 · 纯上肢（拮抗超级组）', 'Day A · Upper (Antagonist)'),
-    pre: L('练前 4 分钟（不记 App）：鸟狗式单侧连做 6 次×停 6-8 秒（先绷腹、握拳、脚跟后蹬）· 侧平板 3×10 秒/侧（肩累改屈膝）。本课封顶 20 组，默认砍掉手臂；试大重量未完成请标热身组或不记。', '4-min warm-up (no need to log): Bird-dog 6/side × 6-8s hold · Side plank 3×10s/side. Cap at 20 sets, arms optional; mark failed heavy trials as warm-up or skip.'),
+    pre: L('练前 4 分钟（不记 App）：鸟狗式单侧连做 6 次×停 6-8 秒（先绷腹、握拳、脚跟后蹬）· 侧平板 3×10 秒/侧（肩累改屈膝）。本课封顶 20 组，默认不加手臂；第 1 项推胸热身 2 组请标热身。', '4-min warm-up: Bird-dog 6/side × 6-8s · Side plank 3×10s/side. Cap 20 sets, arms optional; mark chest press warm-up sets as warm-up.'),
+    post: L('练后 2 分钟（不记 App）：扶门框/柱子扩胸拉伸 30 秒/侧 · 过顶压背阔肌拉伸 30 秒/侧。每周任选 1 次 A 日末尾加动感单车冲刺（30 秒猛蹬 / 90 秒慢蹬 × 5 轮）。', '2-min cool-down: Doorway chest stretch 30s/side · Overhead lat stretch 30s/side. Once a week finish with bike sprints (30s hard / 90s easy × 5).'),
     items: [
-      { exId: 'c_mchest', sets: 4, ss: true, note: L('4×6-10 · 第1-2组上 80kg 试 6-8 次，后回 75kg', '4×6-10 · sets 1-2 try 80kg for 6-8, then 75kg') },
-      { exId: 'b8', sets: 4, note: L('4 组 · 第1-2组冲 9-10 次（或挂 2.5-5kg）', '4 sets · sets 1-2 push 9-10 reps (or +2.5-5kg)') },
+      { exId: 'c_mchest', sets: 4, ss: true, note: L('4×6-10 · 75kg 满 4×10 再上 80kg（热身 40×8 + 60×4 标热身）', '4×6-10 · hit 4×10 at 75kg before 80kg (mark 40×8 + 60×4 warm-up)') },
+      { exId: 'b8', sets: 4, note: L('4 组 · 第 1-2 组冲 9-10 次（或挂 2.5-5kg）', '4 sets · sets 1-2 push 9-10 reps (or +2.5-5kg)') },
       { exId: 'c_mshp', sets: 4, ss: true, note: L('4×8-10 · 45kg 冲满 4×10 再加重', '4×8-10 · hit 4×10 at 45kg before adding weight') },
-      { exId: 'b11', sets: 4, note: L('4×8-12 · 40kg 稳到 10-12 次，不加第 5 组', '4×8-12 · lock 10-12 reps at 40kg, max 4 sets') },
+      { exId: 'b11', sets: 4, note: L('4×8-12 · 40kg 冲满 10-12 次，不加第 5 组', '4×8-12 · lock 10-12 reps at 40kg, max 4 sets') },
       { exId: 'b35', sets: 2, ss: true, note: L('2×10-14 · 10kg 走控制，不冲 <8 次', '2×10-14 · controlled 10kg, stay ≥8 reps') },
       { exId: 'b24', sets: 2, note: L('2×12-15 · 锁死 33kg，全组满 15 次再在下次第 1 组试重', '2×12-15 · hold 33kg until all sets hit 15') }
     ]
@@ -303,16 +304,17 @@ const defTemplates = () => [
     id: 't_b_ul',
     name: L('B 日 · 纯下肢 + 核心', 'Day B · Lower + Core'),
     pre: L('练前 5 分钟（不记 App）：鸟狗式 6×6-8 秒/侧 · 侧平板 3×10 秒/侧 · 跪姿顶墙压脚踝 10-12 次/侧。红线：B 日禁碰上肢器械与坐姿腿屈伸。', '5-min warm-up: Bird-dog 6×6-8s/side · Side plank 3×10s/side · Ankle wall stretch 10-12/side. No upper machines or leg extensions.'),
+    post: L('练后 2 分钟（不记 App）：直腿推墙小腿拉伸 30 秒/侧 + 屈膝小腿拉伸 30 秒/侧（重点放松比目鱼肌）。', '2-min cool-down: Straight-leg wall calf stretch 30s/side + bent-knee soleus stretch 30s/side.'),
     items: [
       { exId: 'b16', sets: 4, note: L('4-5×8-12 · 双腿哑铃 12.5-15kg×2 起（架上站着拿放、贴腿滑、零弯腰）；无腿弯举机时做满 5 组', '4-5×8-12 · DB 12.5-15kg×2 from rack, close to legs, neutral spine; 5 sets if no leg curl') },
-      { exId: 'b49', sets: 4, note: L('3-4×8-10 · 与保加利亚单腿蹲（封顶 3 组）/ 腿举隔次轮换，谁空做谁', '3-4×8-10 · rotate with BSS (max 3 sets) / Leg Press, pick whichever is free') },
+      { exId: 'b49', sets: 4, alts: ['c_bss', 'b15'], note: L('3-4×8-10 · 与保加利亚单腿蹲（封顶 3 组）/ 腿举隔次轮换，谁空做谁', '3-4×8-10 · rotate with BSS (max 3 sets) / Leg Press, pick whichever is free') },
       { exId: 'b19', sets: 3, note: L('可选 3×10-12 · 确认有腿弯举机就做；没有则跳过，把 RDL 加到 5 组', 'Optional 3×10-12 · do if machine is available, otherwise skip and do 5 sets RDL') },
-      { exId: 'b45', sets: 3, ss: true, note: L('3×30-40 秒/侧 · 20-25kg 挺直不歪（练前核心做足时可省）', '3×30-40s/side · 20-25kg stay upright (optional if core warm-up was thorough)') },
-      { exId: 'b32', sets: 3, note: L('3 组 · 慢放 2-3 秒或直腿升级；练完做小腿拉伸 2 分钟', '3 sets · 2-3s eccentric or straight-leg; finish with 2-min calf stretch') }
+      { exId: 'b45', sets: 3, ss: true, alts: ['b48'], note: L('3×30-40 秒/侧 · 20-25kg 挺直不歪（练前核心做足时可省）', '3×30-40s/side · 20-25kg stay upright (optional if core warm-up was thorough)') },
+      { exId: 'b32', sets: 3, note: L('3 组 · 慢放 2-3 秒或直腿升级', '3 sets · 2-3s eccentric or straight-leg') }
     ]
   }
 ];
-const TPL_FALLBACK = { c_mchest: 'b46', c_mshp: 'b47' };
+const TPL_FALLBACK = { c_mchest: 'b46', c_mshp: 'b47', c_bss: 'b42' };
 // 把模板里的 ID 匹配到用户实际动作库（优先精确匹配已有 ID，找不到再按内置/别名兜底）
 function resolveTplEx(exId) {
   const exact = S.exercises.find(e => e.id === exId && !e.deleted);
@@ -412,7 +414,7 @@ function parseR(v) { v = String(v).trim(); if (!/^\d+$/.test(v)) return null; co
 function stats(w) {
   let v = 0, n = 0;
   w.exercises.forEach(e => { const ex = exById(e.exId); e.sets.forEach(s => { if (!s.done || s.warm) return; n++; if (!ex.timed) v += s.w * s.r; }); });
-  return { v: num(v), n, ex: w.exercises.filter(e => e.sets.some(s => s.done)).length };
+  return { v: num(v), n, ex: w.exercises.filter(e => e.sets.some(s => s.done && !s.warm)).length };
 }
 const sortW = () => S.workouts.sort((a, b) => b.start - a.start);
 // 某动作的上次成绩：取 before 之前最近一次有已完成组的训练
@@ -495,7 +497,8 @@ function rTrain() {
   }
   const hasDone = w.exercises.some(e => e.sets.some(s => s.done));
   const preTip = w.pre && !hasDone ? `<div class="tip"><b>${L('练前开机', 'Warm-up primer')}</b><div class="sub" style="margin-top:4px">${esc(w.pre)}</div></div>` : '';
-  m.innerHTML = preTip + editorHTML(w, 'a') + cardioHTML(w, 'a') +
+  const postTip = w.post ? `<div class="tip"><b>${L('练后收尾', 'Cool-down')}</b><div class="sub" style="margin-top:4px">${esc(w.post)}</div></div>` : '';
+  m.innerHTML = preTip + editorHTML(w, 'a') + cardioHTML(w, 'a') + postTip +
     `<div class="row2"><button class="btn big" data-a="addEx" data-m="a">${L('＋ 添加动作', '＋ Add exercise')}</button><button class="btn big" data-a="cardio" data-m="a">${L('＋ 有氧', '＋ Cardio')}</button></div>
      <div class="row2" style="margin-top:10px"><button class="btn" data-a="restPick">${L(`休息 ${S.settings.rest} 秒 ▾`, `Rest ${S.settings.rest}s ▾`)}</button><button class="btn pri" data-a="finish">${L('结束训练', 'Finish')}</button></div>`;
   updElapsed();
@@ -529,7 +532,7 @@ function editorHTML(w, m) {
       <div class="exh"><div><div class="exn">${esc(exName(ex))}${ex.bw ? ` <span class="tag">${BWT}</span>` : ''}${ex.timed ? ` <span class="tag">${L('计时', 'Timed')}</span>` : ''}</div>
       ${note ? `<div class="exnote">${esc(note)}</div>` : ''}
       <div class="sub">${lp ? L('上次 ', 'Last ') + fmtMD(lp.date) + L('：', ': ') + esc(lp.sets.map(s => fmtSet(ex, s)).join(L('，', ', '))) : L('暂无历史记录', 'No history yet')}</div></div>
-      <div class="exb">${allDone ? `<button class="btn ghost" data-a="toggleCard">${L('收起', 'Hide')}</button>` : ''}<button class="btn" data-a="exMenu" aria-label="${L('动作操作', 'Exercise options')}">⋯</button></div></div>
+      <div class="exb">${allDone ? `<button class="btn ghost" data-a="toggleCard">${L('收起', 'Hide')}</button>` : ''}${m === 'a' && Array.isArray(e.alts) && e.alts.length > 1 ? `<button class="btn ghost" style="padding:0 10px;font-size:14px" data-a="swapAlt">${L('换平替', 'Alt')}</button>` : ''}<button class="btn" data-a="exMenu" aria-label="${L('动作操作', 'Exercise options')}">⋯</button></div></div>
       ${e.sets.map((s, si) => setHTML(ex, s, si, si === cur, `${m}-${ei}-${si}`, labs[si], prevs[si], prs.has(s), m)).join('')}
       <button class="btn addset" data-a="addSet">${L('＋ 添加一组', '＋ Add set')}</button></div>${ssTop ? `<div class="ss-link">↔ ${L('超级组 · 交替完成', 'Superset · alternate sets')}</div>` : ''}`;
   }).join('');
@@ -598,11 +601,34 @@ A.startTpl = b => {
     const e = { exId: ex.id, sets: buildSetsFromLast(ex, it.sets, lp) };
     if (it.ss) e.ss = true;
     if (it.note) e.note = it.note;
+    if (Array.isArray(it.alts) && it.alts.length) {
+      const pool = [ex.id, ...it.alts.map(id => resolveTplEx(id).id)].filter((v, i, a) => v && a.indexOf(v) === i);
+      if (pool.length > 1) e.alts = pool;
+    }
     return e;
   });
   S.active = { id: uid(), start: Date.now(), end: null, tplId: tpl.id, exercises: exs };
   if (tpl.pre) S.active.pre = tpl.pre;
+  if (tpl.post) S.active.post = tpl.post;
+  openCards.clear();
   save(); tab = 'train'; window.scrollTo(0, 0); render();
+};
+// 高峰期一键换平替：仅在当前训练里循环切换 exId，不改原模板；未完成组自动带出平替动作上次成绩
+A.swapAlt = b => {
+  const c = ctx(b); if (!c.e || !Array.isArray(c.e.alts) || c.e.alts.length < 2) return;
+  const idx = c.e.alts.indexOf(c.e.exId), nextId = c.e.alts[(idx + 1) % c.e.alts.length];
+  const nextEx = exById(nextId), lp = lastPerf(nextId);
+  c.e.exId = nextId;
+  let k = 0;
+  c.e.sets.forEach(s => {
+    if (s.done) return;
+    const ref = lp && (lp.sets[k++] || lp.sets[lp.sets.length - 1]);
+    s.w = ref ? ref.w : 0;
+    s.r = ref ? ref.r : (nextEx.timed ? 30 : 10);
+  });
+  openSet = null;
+  commit(c.m, b);
+  toast(L(`已换为「${exName(nextEx)}」`, `Switched to ${exName(nextEx)}`));
 };
 // 照某次历史训练再练一遍（复用动作顺序、组数与超级组配对）
 A.repeatW = b => {
@@ -846,7 +872,7 @@ A.finish = async (b, e, quick) => {   // quick：跳过“确定结束吗”的�
     if (await ask(L('没有已完成的组', 'No completed sets'), L('要放弃这次训练吗？', 'Discard this workout?'), [[DISCARD, 'x', 'fill-danger'], [KEEP, 'c']]) === 'x') { S.active = null; S.timer = null; save(); restAudio(0); alarmOff(); render(); }
     return;
   }
-  saved.end = endTime(w); delete saved.last; delete saved.idleAsked;
+  saved.end = endTime(w); delete saved.last; delete saved.idleAsked; delete saved.pre; delete saved.post;
   const ticking = S.timer && S.timer.end - Date.now() > 1500;   // 练完了还在休息倒计时：系统计时器也一起取消
   if (!tx(() => { S.workouts.push(saved); sortW(); S.active = null; S.timer = null; })) return;
   if (ticking) clockSync(0);
