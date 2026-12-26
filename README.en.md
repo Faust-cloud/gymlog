@@ -30,9 +30,17 @@ So I wrote one around those habits.
 - **Keep music** is the default. One soft cue plays in the foreground. Missed cues stay silent when you return. Choose Lock screen or Clock timer in Settings for background reminders.
 - Warm-up sets, PR detection, per-exercise charts (max weight, estimated 1RM, volume), weekly stats, editable history, JSON backup.
 
+## Comparing workouts
+
+Completed sets are compared with the same working-set number at the same load in your previous session for that exercise. Warm-ups, estimates and extra sets do not count toward the difference.
+
+Open **⋯ → Set progression goal** on an exercise during a workout. For 4×10, each of the first four working sets must reach 10 reps at the same load. Prompts never change the weight automatically. Timed exercises show differences in seconds without load prompts.
+
+**Settings → Local snapshots** keeps five copies in this browser. Snapshots are created after workouts, before deleting a workout, before importing or restoring, and on request. Restoring replaces the entire current log. Clearing site data also removes snapshots. Export JSON for a separate backup.
+
 ## How it works
 
-The whole app is a ~1,300-line `index.html` in vanilla JavaScript: no framework, no build, no backend. A small `sw.js` handles offline caching.
+The whole app is a single `index.html` in vanilla JavaScript: no framework, no build, no backend. A small `sw.js` handles offline caching.
 
 - **Optional lock-screen alarm.** Lock screen mode plays a WAV containing silence followed by a chime. It can pause your music or be interrupted by other apps. Keep music uses a short Web Audio cue in the foreground.
 - **The timer stores an end timestamp,** never a running count, so suspension or a page reload can't make it drift.

@@ -162,3 +162,118 @@ test('resume preserves list scroll and keeps bars in flow across resizes',async 
     assert.deepEqual(dims,[0,320,0,true,true,height,width]);
   }
 });
+test('comparison aligns working sets and excludes estimates, changed weights and extra sets', async t => {
+  const p = await openApp(t);
+  const results = await p.evaluate(() => {
+    const set = (w,r,opts={}) => ({w,r,done:true,...opts});
+    const prev = {sets:[set(45,9),set(45,8),set(45,7,{est:true}),set(50,5),set(45,7)]};
+    const now = [set(20,5,{warm:true}),set(45,10),set(45,9),set(45,9),set(45,8),set(45,8,{est:true}),set(45,9)];
+    return [compareSets({},now,prev),compareSets({timed:true},[set(45,6)],prev,1),compareSets({},now,null)];
+  });
+  assert.deepEqual(results,['同重量 · 2 组比上次 +2次','同重量 · 1 组比上次 −2秒','']);
+});
+test('A day targets use a per-set cap, never recommend on estimated or mixed loads', async t => {
+  const p = await openApp(t);
+  await p.click('[data-a=startTpl][data-id=t_a_ul]');
+  const card='.card[data-ei="0"] ';
+  assert.match(await p.innerText(card+'.feedback'),/75 kg · 4×10/);
+  const hints=await p.evaluate(()=>{
+    const w=S.active,e=w.exercises[0],ex=exById(e.exId);
+    const hint=()=>goalHint(w,ex);
+    e.sets.forEach(s=>Object.assign(s,{w:75,r:10,done:true}));
+    const met=hint();
+    e.sets[0].r=11;e.sets[1].r=9;
+    const gap=hint();
+    e.sets[1].r=10;e.sets[0].est=true;
+    const estimate=hint();
+    delete e.sets[0].est;e.sets[0].w=80;
+    return [met,gap,estimate,hint()];
+  });
+  assert.match(hints[0],/考虑加重/);
+  assert.match(hints[1],/还差 1 次/);
+  assert.doesNotMatch(hints.slice(2).join(''),/加重/);
+});
+test('custom goal persists, completed card and summary show progress, finish creates a snapshot',async t=>{
+  const p=await openApp(t);
+  await p.setViewportSize({width:375,height:812});
+  await p.click('[data-a=startTpl][data-id=t_b_ul]');
+  const card='.card[data-ei="0"] ';
+  await p.click(card+'[data-a=exMenu]');
+  await p.click('[data-v=goal]');
+  await p.fill('.dlg input','1x10');
+  await p.click('[data-v=input]');
+  await p.reload();
+  assert.match(await p.innerText(card+'.feedback'),/1×10/);
+  await p.evaluate(()=>{
+    const e=S.active.exercises[0];
+    e.sets=[{n:1,w:20,r:10,done:false}];
+    S.active.exercises=[e];
+    S.workouts=[{id:'past',start:Date.now()-86400000,end:Date.now()-86000000,exercises:[{exId:e.exId,sets:[{n:1,w:20,r:8,done:true}]}]}];
+    render();
+  });
+  await p.click(card+'[data-a=done]');
+  for (const sel of ['.done-card','.sheet']) {
+    if(sel==='.sheet') await p.evaluate(()=>A.finish(null,null,true));
+    assert.match(await p.innerText(sel),/比上次 \+2次/);
+    assert.match(await p.innerText(sel),/可考虑加重/);
+  }
+  assert.deepEqual(await p.evaluate(async()=>{const [r]=await snapshotStore('list');return [r.reason,r.data.workouts.length,r.data.active]}),['finish',2,null]);
+});
+test('keep newest five, restore after reload, and undo restore without changing export reminder',async t=>{
+  const p=await openApp(t);
+  await p.evaluate(async()=>{
+    for(let i=0;i<6;i++){S.settings.rest=60+i; await takeSnapshot('manual')}
+    S.settings.rest=90;save();
+  });
+  await p.reload();
+  await p.click('[data-tab=settings]');
+  await p.click('[data-a=snapshots]');
+  await p.waitForSelector('[data-restore]');
+  assert.equal(await p.locator('[data-restore]').count(),5);
+  await p.click('[data-restore="4"]');
+  await p.click('[data-v=ok]');
+  await p.waitForSelector('.ov',{state:'detached'});
+  assert.deepEqual(await p.evaluate(async()=>[S.settings.rest,S.settings.lastBackup,(await snapshotStore('list'))[0].data.settings.rest]),[61,null,90]);
+  await p.click('[data-a=snapshots]');
+  await p.click('[data-restore="0"]');
+  await p.click('[data-v=ok]');
+  await p.waitForSelector('.ov',{state:'detached'});
+  assert.equal(await p.evaluate(()=>S.settings.rest),90);
+});
+test('failed snapshot lets user cancel before import, retaining current data',async t=>{
+  const p=await openApp(t);
+  await p.evaluate(()=>{
+    snapshotStore=async()=>{throw new Error('quota')};
+    const data=defState();data.settings.rest=77;
+    window.importResult=importText(JSON.stringify({app:'gymlog',data}));
+  });
+  await p.click('[data-v=ok]');
+  await p.waitForSelector('.dlg:has-text("未能创建快照")');
+  await p.click('[data-v=no]');
+  assert.equal(await p.evaluate(()=>window.importResult),false);
+  assert.equal(await p.evaluate(()=>S.settings.rest),90);
+});
+test('delete workout creates a recoverable snapshot and erase removes all copies',async t=>{
+  const p=await openApp(t);
+  await p.evaluate(()=>{
+    S.workouts=[{id:'past',start:Date.now()-86400000,end:Date.now()-86000000,exercises:[{exId:'b16',sets:[{n:1,w:20,r:8,done:true}]}]}];
+    save();
+  });
+  await p.click('[data-tab=history]');
+  await p.click('[data-a=hOpen]');
+  await p.click('[data-x=del]');
+  await p.click('[data-v=ok]');
+  await p.waitForSelector('.ov',{state:'detached'});
+  assert.equal(await p.evaluate(()=>S.workouts.length),0);
+  await p.click('[data-tab=settings]');
+  await p.click('[data-a=snapshots]');
+  await p.click('[data-restore="0"]');
+  await p.click('[data-v=ok]');
+  await p.waitForSelector('.ov',{state:'detached'});
+  assert.equal(await p.evaluate(()=>S.workouts[0].id),'past');
+  await p.click('[data-a=wipe]');
+  await p.click('[data-v=ok]');
+  await p.click('[data-v=ok]');
+  await p.waitForFunction(()=>S.workouts.length===0);
+  assert.equal(await p.evaluate(async()=>(await snapshotStore('list')).length),0);
+});

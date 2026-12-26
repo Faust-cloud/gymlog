@@ -60,7 +60,11 @@ body.timer-on.kb #hpill{display:inline-block}
 .card.ss-bot{margin-top:0;border-top-left-radius:10px;border-top-right-radius:10px}
 .ss-link{display:flex;align-items:center;justify-content:center;gap:6px;margin:2px 0;font-size:12px;font-weight:600;color:var(--sub)}
 .exnote{font-size:13px;color:var(--sub);margin-top:3px;line-height:1.35}
-.done-card{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;text-align:left;padding:13px 14px}
+.feedback{display:block;color:var(--acc);font-size:13px;font-weight:600;line-height:1.45;margin-top:5px;overflow-wrap:anywhere}
+.done-card .feedback{flex:0 0 100%;margin:0}
+.done-card-main{flex:1}
+.exh>div:first-child{min-width:0;overflow-wrap:anywhere}
+.done-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;text-align:left;padding:13px 14px}
 .done-card-main{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .done-card-main b{font-size:16px;flex-shrink:0}
 .done-card-main .sub{overflow:hidden;text-overflow:ellipsis}
@@ -233,7 +237,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '12.26.2';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '12.26.3';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -517,27 +521,84 @@ function updElapsed() {
 }
 
 let openCards = new Set(); // 训练中手动展开查看的“已全部完成”动作卡片
+// 按正式组序对齐；同一动作分多张卡时，后面的卡接着上一张的组号。
+function compareSets(ex, sets, previous, offset = 0) {
+  if (!previous) return '';
+  let matched = 0, delta = 0;
+  sets.filter(s => !s.warm).forEach((s, i) => {
+    const p = previous.sets[offset + i];
+    if (!s.done || s.est || !p || p.est || p.w !== s.w) return;
+    matched++;
+    delta += s.r - p.r;
+  });
+  if (!matched) return '';
+  const unit = ex.timed ? L('秒', 's') : L('次', ' reps');
+  const diff = delta ? (delta > 0 ? '+' : '−') + Math.abs(delta) + unit : L('持平', 'even');
+  return L(`同重量 · ${matched} 组比上次 ${diff}`, `Same load · ${setsTxt(matched)} vs last: ${diff}`);
+}
+
+// 只预设 A 日里明确写出加重条件的三个动作。自定义目标优先，null 表示关闭。
+function goalFor(w, ex) {
+  if (ex.timed) return null;
+  if (ex.repGoal !== undefined) return ex.repGoal;
+  if (w.tplId !== 't_a_ul') return null;
+  if (ex.id === resolveTplEx('c_mchest').id) return {sets:4, reps:10, weight:75};
+  if (ex.id === resolveTplEx('c_mshp').id) return {sets:4, reps:10, weight:45};
+  if (ex.id === 'b24') return {sets:2, reps:15, weight:33, first:true};
+  return null;
+}
+function goalHint(w, ex) {
+  const g = goalFor(w, ex);
+  if (!g || !Number.isInteger(g.sets) || !Number.isInteger(g.reps) || g.sets < 1 || g.reps < 1) return '';
+  const work = w.exercises.filter(e => e.exId === ex.id).flatMap(e => e.sets.filter(s => !s.warm)).slice(0, g.sets);
+  const done = work.filter(s => s.done);
+  const title = L('目标 ', 'Goal ') + (g.weight ? fmtKg(g.weight) + ' · ' : '') + g.sets + '×' + g.reps;
+  if (!done.length) return title;
+  const load = g.weight ?? done[0].w;
+  if (done.some(s => s.est || s.w !== load) || (!load && !ex.bw)) return title;
+  const count = done.filter(s => s.r >= g.reps).length;
+  if (count === g.sets) return title + L(' 已达成 · ', ' met · ') + (g.first
+    ? L('下次首组可试加重', 'Try more load on set 1 next time')
+    : L('下次可考虑加重', 'Consider more load next time'));
+  if (done.length < g.sets) return title + L(` · ${count}/${g.sets} 组达标`, ` · ${count}/${g.sets} sets met`);
+  const gap = done.reduce((sum,s) => sum + Math.max(0, g.reps - s.r), 0);
+  return title + L(` · 合计还差 ${gap} 次`, ` · ${gap} reps short across sets`);
+}
+function priorSetCount(w, i, id) {
+  return w.exercises.slice(0,i).reduce((n,e) => n + (e.exId === id ? e.sets.filter(s=>!s.warm).length : 0), 0);
+}
+function feedback(w, i, ex, lp, showGoal = true) {
+  const offset = priorSetCount(w, i, ex.id);
+  const diff = compareSets(ex, w.exercises[i].sets, lp, offset);
+  const goal = !showGoal || w.exercises.slice(i+1).some(e=>e.exId===ex.id) ? '' : goalHint(w, ex);
+  return [diff,goal].filter(Boolean).map(line=>`<span class="feedback">${esc(line)}</span>`).join('');
+}
 function editorHTML(w, m) {
   if (!w.exercises.length) return (w.cardio && w.cardio.length) ? '' : `<div class="tip" data-m="${m}">${L('还没有动作，点「＋ 添加动作」开始。', 'No exercises yet. Tap “＋ Add exercise” to begin.')}</div>`;
   const prs = prMap(w);
   return w.exercises.map((e, ei) => {
-    const ex = exById(e.exId), lp = lastPerf(e.exId, m === 'e' ? w.start : 0, w.id);
+    const ex = exById(e.exId), lp = lastPerf(e.exId, w.start, w.id);
     const cur = m === 'a' ? e.sets.findIndex(s => !s.done) : -1, labs = setLabels(e.sets);
     const allDone = m === 'a' && e.sets.length > 0 && cur < 0;
+    const hint = m === 'a' ? feedback(w, ei, ex, lp) : '';
     const ssTop = !!(e.ss && ei < w.exercises.length - 1), ssBot = !!(ei > 0 && w.exercises[ei - 1].ss);
     // 全部组都打完勾后，整张卡片自动折叠成一行，点一下随时展开
     if (allDone && !openCards.has(ei)) {
       const work = e.sets.filter(s => !s.warm), show = work.length ? work : e.sets;
-      const sum = show.map(s => fmtSet(ex, s)).join(L('，', ', '));
-      return `<button class="card done-card" data-m="${m}" data-ei="${ei}" data-a="toggleCard"><div class="done-card-main"><span class="done-chk">✓</span><b>${esc(exName(ex))}</b><span class="sub">${setsTxt(show.length)} · ${esc(sum)}</span></div><span class="sub" style="flex-shrink:0">${L('展开', 'Show')}</span></button>`;
+      const uniform = !ex.timed && show.length > 1 && show.every(s => s.w === show[0].w);
+      const sum = uniform
+        ? (ex.bw ? fmtW(ex,show[0].w) : fmtKg(show[0].w)) + ' × ' + show.map(s => (s.est ? L('约','~') : '') + s.r).join(' / ')
+        : show.map(s => fmtSet(ex, s)).join(L('，', ', '));
+      return `<button class="card done-card" data-m="${m}" data-ei="${ei}" data-a="toggleCard"><div class="done-card-main"><span class="done-chk">✓</span><b>${esc(exName(ex))}</b><span class="sub">${uniform ? '' : setsTxt(show.length) + ' · '}${esc(sum)}</span></div><span class="sub" style="flex-shrink:0">${L('展开', 'Show')}</span>${hint}</button>`;
     }
-    let k = 0; const prevs = e.sets.map(s => { if (s.warm) return ''; const p = lp && lp.sets[k++]; return p ? fmtSet(ex, p) : ''; });
+    let k = priorSetCount(w, ei, e.exId); const prevs = e.sets.map(s => { if (s.warm) return ''; const p = lp && lp.sets[k++]; return p ? fmtSet(ex, p) : ''; });
     const note = e.note || ex.note || '';
     return `<div class="card${ssTop ? ' ss-top' : ''}${ssBot ? ' ss-bot' : ''}" data-m="${m}" data-ei="${ei}">
       <div class="exh"><div><div class="exn">${esc(exName(ex))}${ex.bw ? ` <span class="tag">${BWT}</span>` : ''}${ex.timed ? ` <span class="tag">${L('计时', 'Timed')}</span>` : ''}</div>
       ${note ? `<div class="exnote">${esc(note)}</div>` : ''}
       <div class="sub">${lp ? L('上次 ', 'Last ') + fmtMD(lp.date) + L('：', ': ') + esc(lp.sets.map(s => fmtSet(ex, s)).join(L('，', ', '))) : L('暂无历史记录', 'No history yet')}</div></div>
       <div class="exb">${allDone ? `<button class="btn ghost" data-a="toggleCard">${L('收起', 'Hide')}</button>` : ''}${m === 'a' && !allDone && Array.isArray(e.alts) && e.alts.length > 1 ? `<button class="btn ghost" style="padding:0 10px;font-size:14px" data-a="swapAlt">${L('换平替', 'Alt')}</button>` : ''}<button class="btn" data-a="exMenu" aria-label="${L('动作操作', 'Exercise options')}">⋯</button></div></div>
+      ${hint}
       ${e.sets.map((s, si) => setHTML(ex, s, si, si === cur, `${m}-${ei}-${si}`, labs[si], prevs[si], prs.has(s), m)).join('')}
       <button class="btn addset" data-a="addSet">${L('＋ 添加一组', '＋ Add set')}</button></div>${ssTop ? `<div class="ss-link">↔ ${L('超级组 · 交替完成', 'Superset · alternate sets')}</div>` : ''}`;
   }).join('');
@@ -725,6 +786,7 @@ function autoEnd() {
   saved.end = endTime(w); delete saved.last; saved.auto = true;
   const keep = saved.exercises.length > 0 || !!(saved.cardio && saved.cardio.length);
   if (!tx(() => { if (keep) { S.workouts.push(saved); sortW(); } S.active = null; S.timer = null; })) return;
+  if (keep) takeSnapshot('finish');
   restAudio(0); alarmOff(); openSet = null; render();
   const msg = keep
     ? L(`已经 ${fmtAgo(idle)}没有操作，这次训练已自动结束并保存。\n结束时间：${fmtHM(saved.end)}${estimated ? '（旧记录没有时间信息，这是按组数估算的，可以到「历史」里改）' : '（最后一组完成的时间）'}\n共 ${fmtDur(saved.end - saved.start)}，${stats(saved).n} 组。没点「完成」的组没有保存。\n其实还在练、只是忘了记？今天之内都能在「训练」页点「继续这次训练」接着记。`,
@@ -763,10 +825,25 @@ A.exMenu = async b => {
   const opts = [[L('换成别的动作（器械被占）', 'Swap exercise (machine taken)'), 'swap', 'pri'], [L('编辑备注（档位 / 目标）', 'Edit note (settings / target)'), 'note']];
   if (c.ei < n - 1) opts.push([c.e.ss ? L('取消与下一动作的超级组', 'Unlink superset') : L('与下一动作组成超级组 ↔', 'Pair with next as superset ↔'), 'ss']);
   if (c.ei > 0) opts.push([L('上移', 'Move up'), 'up']);
+  if (c.m === 'a' && !ex.timed) opts.push([L('设置加重目标', 'Set progression goal'), 'goal']);
   if (c.ei < n - 1) opts.push([L('下移', 'Move down'), 'down']);
   opts.push([L('删除这个动作', 'Remove exercise'), 'del', 'fill-danger'], [CANCEL, 'no']);
   const v = await ask(name, '', opts);
   const a = c.w.exercises;
+  if (v === 'goal') {
+    const g = goalFor(c.w, ex);
+    const raw = await ask(L('加重目标', 'Progression goal'), L('输入组数 × 每组目标次数。例如 4×10 表示前 4 个正式组在同一重量下都达到 10 次才提示加重。适用于这个动作的所有训练。', 'Enter sets × reps, e.g. 4×10. The first working sets must all meet the target at the same load. Applies across workouts.'),
+      [[L('保存','Save'),'input','pri'],[L('关闭提示','Turn off'),'disable'],[L('恢复模板默认','Use template default'),'default'],[CANCEL,'no']],
+      `<input class="txt" style="margin-top:12px" maxlength="12" placeholder="4×10" value="${g ? esc(g.sets + '×' + g.reps) : ''}">`);
+    if (raw === null || raw === 'no') return;
+    const match = raw.trim().match(/^(\d{1,2})\s*[xX×*]\s*(\d{1,3})$/);
+    if (!['disable','default'].includes(raw) && (!match || !+match[1] || !+match[2])) return toast(L('请按 4×10 或 4x10 输入','Use 4×10 or 4x10'), true);
+    if (tx(() => {
+      if (raw === 'default') delete ex.repGoal;
+      else ex.repGoal = raw === 'disable' ? null : {sets:+match[1], reps:+match[2]};
+    })) rTrain();
+    return;
+  }
   if (v === 'note') {
     const curNote = c.e.note || ex.note || '';
     const nv = await ask(L('动作备注', 'Exercise note'), L('写下目标次数、器械档位或要点，下次练这个动作会自动带出。留空可清除。', 'Target reps, seat pin, or cues. Shown automatically next time. Leave blank to clear.'), [[L('保存', 'Save'), 'input', 'pri'], [CANCEL, 'no']], `<input class="txt" style="margin-top:12px" maxlength="60" value="${esc(curNote)}" placeholder="${L('例：座椅 4 档 · 目标 4×8-10', 'e.g. Seat pin 4 · target 4×8-10')}">`);
@@ -903,6 +980,7 @@ A.finish = async (b, e, quick) => {   // quick：跳过“确定结束吗”的�
   saved.end = endTime(w); delete saved.last; delete saved.idleAsked; delete saved.pre; delete saved.post;
   const ticking = S.timer && S.timer.end - Date.now() > 1500;   // 练完了还在休息倒计时：系统计时器也一起取消
   if (!tx(() => { S.workouts.push(saved); sortW(); S.active = null; S.timer = null; })) return;
+  takeSnapshot('finish');
   if (ticking) clockSync(0);
   alarmOff(); restAudio(0); render(); showSummary(saved);
 };
@@ -910,11 +988,11 @@ const statBox = (k, v, wide) => `<div class="stat"${wide ? ' style="grid-column:
 function showSummary(w) {
   const st = stats(w), ov = sheet(L('训练完成 🎉', 'Workout done 🎉')), cm = Math.round(cardioMin(w));
   ov.body.innerHTML = `<div class="stats">${statBox(L('训练时长', 'Duration'), fmtDur(w.end - w.start))}${statBox(L('动作数', 'Exercises'), st.ex)}${statBox(L('总组数', 'Sets'), st.n)}${statBox(L('总容量', 'Volume'), fmtKg(st.v))}${cm ? statBox(L('有氧', 'Cardio'), L(cm + ' 分钟', cm + ' min'), true) : ''}</div>` +
-    detailHTML(w) + `<button class="btn pri big" data-x="close">${L('好的', 'Nice')}</button>`;
+    detailHTML(w, true) + `<button class="btn pri big" data-x="close">${L('好的', 'Nice')}</button>`;
 }
-function detailHTML(w) {
+function detailHTML(w, summary = false) {
   const prs = prMap(w);
-  return `<div class="card">${w.exercises.map(e => { const ex = exById(e.exId); let k = 0; return `<div class="exline"><b>${esc(exName(ex))}</b>${ex.deleted ? ` <span class="tag">${L('已从动作库删除', 'removed from library')}</span>` : ''}<div class="sub">${e.sets.map(s => `${s.warm ? WARM : ++k + '.'} ${fmtSet(ex, s)}${prs.has(s) ? ' 🏆' : ''}`).join('　')}</div></div>`; }).join('')}${(w.cardio || []).map(c => `<div class="exline"><b>${esc(IV[c.kind] ? IV[c.kind].name : '')}</b><div class="sub">${esc(cardioTxt(c))}</div></div>`).join('')}</div>`;
+  return `<div class="card">${w.exercises.map((e,i) => { const ex = exById(e.exId); let k = 0; return `<div class="exline"><b>${esc(exName(ex))}</b>${ex.deleted ? ` <span class="tag">${L('已从动作库删除', 'removed from library')}</span>` : ''}<div class="sub">${e.sets.map(s => `${s.warm ? WARM : ++k + '.'} ${fmtSet(ex, s)}${prs.has(s) ? ' 🏆' : ''}`).join('　')}</div>${feedback(w,i,ex,lastPerf(ex.id,w.start,w.id),summary)}</div>`; }).join('')}${(w.cardio || []).map(c => `<div class="exline"><b>${esc(IV[c.kind] ? IV[c.kind].name : '')}</b><div class="sub">${esc(cardioTxt(c))}</div></div>`).join('')}</div>`;
 }
 // 列表里的一行摘要：动作名 + 有氧，组数容量 + 有氧分钟
 const wNames = w => w.exercises.map(e => exName(exById(e.exId))).concat((w.cardio || []).map(c => IV[c.kind] ? IV[c.kind].name : '')).join(LIST_SEP);
@@ -1435,7 +1513,8 @@ A.hOpen = b => {
       toast(L('已存为模板', 'Saved as template')); render();
     }
     if (e.target.closest('[data-x="edit"]')) { ov.close(); openEdit(w); }
-    if (e.target.closest('[data-x="del"]') && await confirmDanger(L('删除训练', 'Delete workout'), L(`确定删除 ${fmtDT(w.start)} 的训练？\n删除后无法恢复。`, `Delete the workout from ${fmtDT(w.start)}?\nThis can’t be undone.`))) {
+    if (e.target.closest('[data-x="del"]') && await confirmDanger(L('删除训练', 'Delete workout'), L(`确定删除 ${fmtDT(w.start)} 的训练？\n删除前将尝试保存本地快照。`, `Delete the workout from ${fmtDT(w.start)}?\nA local snapshot will be attempted first.`))) {
+      if (!await beforeReplace('remove')) return;
       if (tx(() => { S.workouts = S.workouts.filter(x => x.id !== w.id); })) { ov.close(); toast(L('已删除', 'Deleted')); render(); }
     }
   });
@@ -1640,8 +1719,90 @@ window.addEventListener('resize', () => { if (tab === 'progress') drawChart(); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (tab === 'progress') drawChart(); });
 
 /* ========== 设置、备份 ========== */
+// 本地快照独立于训练记录，保留最近五份。写入和淘汰同一事务提交。
+const SNAP_LIMIT = 5;
+const SNAP_LABEL = {
+  finish:L('训练完成','Workout saved'), manual:L('手动创建','Manual'),
+  remove:L('删除训练前','Before deletion'), import:L('导入前','Before import'),
+  restore:L('恢复前','Before restore')
+};
+function snapshotStore(action, row) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('gymlog-snapshots', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('copies', {keyPath:'id', autoIncrement:true});
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('copies', action === 'list' ? 'readonly' : 'readwrite');
+      const store = tx.objectStore('copies');
+      let result;
+      tx.oncomplete = () => { db.close(); resolve(result); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+      if (action === 'list') {
+        const all = store.getAll();
+        all.onsuccess = () => { result = all.result.reverse(); };
+      } else if (action === 'clear') store.clear();
+      else if (action === 'add') {
+        store.add(row);
+        const keys = store.getAllKeys();
+        keys.onsuccess = () => keys.result.slice(0,-SNAP_LIMIT).forEach(id => store.delete(id));
+      }
+    };
+  });
+}
+async function takeSnapshot(reason) {
+  try {
+    const data = JSON.parse(JSON.stringify(S));
+    await snapshotStore('add', {reason, time:Date.now(), data});
+    return true;
+  } catch {
+    toast(L('本地快照保存失败，请导出 JSON 备份','Snapshot failed. Export a JSON backup.'), true);
+    return false;
+  }
+}
+async function beforeReplace(reason) {
+  if (await takeSnapshot(reason)) return true;
+  return confirmDanger(L('未能创建快照','Snapshot unavailable'),
+    L('继续将无法通过本次快照撤销。建议先导出备份。','You will not have a snapshot to undo this change. Export a backup first.'),
+    L('仍然继续','Continue anyway'));
+}
+A.snapshots = async () => {
+  const ov = sheet(L('本地快照','Local snapshots'));
+  async function draw() {
+    let rows;
+    try { rows = await snapshotStore('list'); }
+    catch { ov.body.textContent = L('无法读取快照，请检查浏览器存储权限。','Cannot read snapshots. Check storage permissions.'); return; }
+    ov.body.innerHTML = `<div class="sub">${L('完成训练、删除训练前、导入或恢复前自动创建。只保留最近 5 份，清除网站数据会一起删除。请另存 JSON 到文件。','Created after workouts and before deletion, import or restore. Only the last 5 are kept. Clearing site data removes them too. Export JSON separately.')}</div>
+      <button class="btn big pri" data-x="create">${L('立即创建快照','Create snapshot')}</button>
+      ${rows.map((r,i)=>`<div class="li"><div><b>${fmtDT(r.time)}</b><div class="sub">${SNAP_LABEL[r.reason]} · ${L(r.data.workouts.length+' 次训练',r.data.workouts.length+' workouts')}${r.data.active?L(' · 含进行中训练',' · active workout'):''}</div></div>
+        <button class="btn" data-restore="${i}">${L('恢复','Restore')}</button></div>`).join('') || `<p class="sub">${L('还没有快照','No snapshots yet')}</p>`}
+      ${rows.length?`<button class="btn big danger" data-x="clear">${L('删除全部快照','Delete all snapshots')}</button>`:''}`;
+    ov.body.onclick = async ev => {
+      const btn = ev.target.closest('button');
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        if (btn.dataset.x === 'create') {
+          if (await takeSnapshot('manual')) await draw();
+        } else if (btn.dataset.x === 'clear') {
+          if (await confirmDanger(L('删除全部快照','Delete all snapshots'), L('不影响当前训练记录。','Your current workout data will stay intact.'))) {
+            await snapshotStore('clear'); await draw();
+          }
+        } else if (btn.dataset.restore !== undefined) {
+          const r = rows[+btn.dataset.restore];
+          const text = JSON.stringify({app:'gymlog', exportedAt:new Date(r.time).toISOString(), data:r.data});
+          if (await importText(text, 'restore')) ov.close();
+          else await draw();
+        }
+      } catch { toast(L('快照操作失败','Snapshot operation failed'),true); }
+      finally { btn.disabled = false; }
+    };
+  }
+  await draw();
+};
+
 function rSet() {
-  const lb = S.settings.lastBackup, kb = Math.round(((localStorage.getItem(KEY) || '').length * 2) / 1024);
+  const lb = S.settings.lastBackup, kb = Math.round(JSON.stringify(S).length * 2 / 1024);
   const custom = S.exercises.filter(e => e.custom && !e.deleted).length, SND = soundMode();
   const sndDesc = EN
     ? { bg: 'Rings with the phone locked, in other apps, or on silent. Trade-off: it pauses your music, and a video or song started during rest can cut it off.', mix: 'One soft cue in the foreground. No background or catch-up sound. Silent mode may mute it.', clock: 'Uses the iPhone Clock timer, so it rings over videos and music. Each set briefly opens the Shortcuts app; tap the back link in the top-left corner to return.', off: 'No sound. The screen flashes when you come back to the app.' }
@@ -1660,6 +1821,7 @@ function rSet() {
       <div class="sub" style="margin-top:8px">${L('统计页会显示本周完成了多少。一般建议每周 150 分钟中等强度有氧，先定个够得着的。', 'The Stats tab shows your progress this week. 150 min of moderate cardio a week is the usual guideline; start with something you’ll hit.')}</div></div>
     <h2>${L('数据备份', 'Backup')}</h2><div class="card"><div>${L('上次备份：', 'Last backup: ')}<b>${lb ? fmtDT(lb) : L('从未备份', 'never')}</b>${lb ? L(`（${ago} 天前）`, ` (${ago} day${ago === 1 ? '' : 's'} ago)`) : ''}</div>
       <div class="sub" style="margin:6px 0 4px">${L(`共 ${S.workouts.length} 次训练、${custom} 个自定义动作，占用约 ${kb} KB。`, `${S.workouts.length} workouts, ${custom} custom exercises, about ${kb} KB.`)}</div>
+      <button class="btn big" data-a="snapshots">${L('本地快照 · 创建与恢复','Local snapshots · Create & restore')}</button>
       <button class="btn pri big" data-a="exp">${L('导出备份', 'Export backup')}</button><button class="btn big" data-a="imp">${L('导入备份文件', 'Import backup file')}</button><button class="btn big" data-a="paste">${L('粘贴备份文本导入', 'Import from pasted text')}</button>
       <div class="sub" style="margin-top:8px">${L('导出时在分享菜单选「存储到文件」，可存到 iCloud 云盘。注意：从主屏幕打开和在 Safari 里打开的数据互不相通。', 'When exporting, choose “Save to Files” to keep it in iCloud Drive. Note: the Home Screen app and Safari keep separate data.')}</div></div>
     <h2>${L('动作库', 'Exercises')}</h2><button class="li" data-a="lib"><div><div class="t">${L('管理动作库', 'Manage exercise library')}</div><div class="sub">${L('添加、编辑、删除动作', 'Add, edit or delete exercises')}</div></div><span class="sub">›</span></button>
@@ -1720,23 +1882,33 @@ A.paste = () => {
   });
 };
 // 文件导入和粘贴导入共用：解析 → 校验 → 确认覆盖 → 写入（失败则回滚）
-async function importText(txt) {
+async function importText(txt, reason = 'import') {
   const FAIL = L('导入失败', 'Import failed'), KEPT = L('当前数据未改动。', ' Your current data is unchanged.');
   let p;
   try { p = JSON.parse(txt); } catch (err) { ask(FAIL, L('内容无法解析，不是有效的备份（可能没有复制完整）。', 'Could not read this as a backup (maybe it was not copied in full).') + KEPT); return false; }
   const err = validateBackup(p); if (err) { ask(FAIL, err + L('。', '.') + KEPT); return false; }
   const d = p.data, nc = d.exercises.filter(x => x.custom).length, ts = Date.parse(p.exportedAt || ''), when = ts > 0 ? fmtDT(ts) : L('未知时间', 'an unknown time');
-  if (!await confirmDanger(L('将覆盖当前数据', 'Replace current data'), L(`备份导出于 ${when}，包含 ${d.workouts.length} 次训练、${nc} 个自定义动作。\n导入会覆盖当前的全部数据，确定继续？`, `Exported ${when}, with ${d.workouts.length} workouts and ${nc} custom exercises.\nImporting replaces all current data. Continue?`), L('覆盖并导入', 'Replace & import'))) return false;
-  const old = S;
-  try { S = migrate(d); } catch (er) { S = old; ask(FAIL, er.message); return false; }
-  if (!save()) { S = old; return false; }
-  alarmOff(); restAudio(0); applyAudioSession(); toast(L('导入成功', 'Imported')); render();
+  const restoring = reason === 'restore';
+  if (!await confirmDanger(restoring ? L('恢复本地快照','Restore local snapshot') : L('将覆盖当前数据','Replace current data'),
+    L(`${when} · ${d.workouts.length} 次训练、${nc} 个自定义动作。\n将覆盖当前全部数据，包括进行中的训练。覆盖前会先保存本地快照。`,
+      `${when} · ${d.workouts.length} workouts, ${nc} custom exercises. A snapshot will be taken before replacing all data, including any active workout.`),
+    restoring ? L('覆盖并恢复','Replace & restore') : L('覆盖并导入','Replace & import'))) return false;
+  let next;
+  try { next = migrate(d); next.workouts.sort((a,b) => b.start - a.start); } catch (er) { ask(FAIL, er.message); return false; }
+  if (!await beforeReplace(reason)) return false;
+  if (!tx(() => { S = next; })) return false;
+  stopRA(); alarmOff(); applyAudioSession(); openCards.clear(); openSet = null;
+  toast(restoring ? L('已恢复快照','Snapshot restored') : L('导入成功','Imported')); render();
+  if (S.iv && S.active) openIv();
   return true;
 }
 A.wipe = async () => {
-  if (!await confirmDanger(L('清空所有数据', 'Erase all data'), L('将删除全部训练记录、自定义动作和设置。建议先导出备份。', 'This deletes every workout, custom exercise and setting. Export a backup first.'), L('继续', 'Continue'))) return;
+  if (!await confirmDanger(L('清空所有数据', 'Erase all data'), L('将删除全部训练记录、本地快照、自定义动作和设置。建议先导出备份。', 'This deletes every workout, local snapshot, custom exercise and setting. Export a backup first.'), L('继续', 'Continue'))) return;
   if (!await confirmDanger(L('再次确认', 'Are you sure?'), L('真的要清空吗？此操作无法撤销。', 'Really erase everything? This can’t be undone.'), L('永久清空', 'Erase forever'))) return;
-  S = defState(); restAudio(0); alarmOff(); if (save()) { toast(L('已清空', 'Erased')); render(); }
+  if (!tx(() => { S = defState(); })) return;
+  restAudio(0); alarmOff(); applyAudioSession(); render();
+  try { await snapshotStore('clear'); toast(L('已清空','Erased')); }
+  catch { toast(L('已清空记录，快照清理失败，请在本地快照中重试','Records erased. Retry clearing local snapshots.'),true); }
 };
 
 /* ========== 统计页 ========== */
