@@ -2,20 +2,32 @@
    目的：健身房地下层没信号时，也能从主屏幕秒开。
    策略：先用缓存立刻显示，同时后台拉一次最新版；下次打开即为新版。
    发布新版后如果手机迟迟不更新，把下面 CACHE 的版本号加 1，手机会强制换成新文件。 */
-const CACHE = 'gymlog-v9';
+const CACHE = 'gymlog-v10';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png'];
+
+// addAll 整批成功才替换，网络中断时保留旧版。
+function refreshAssets() {
+  return caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))));
+}
+
+self.addEventListener('message', e => {
+  if (e.data !== 'refresh' || !e.ports[0]) return;
+  e.waitUntil(refreshAssets().then(
+    () => e.ports[0].postMessage(true),
+    () => e.ports[0].postMessage(false)
+  ));
+});
 
 self.addEventListener('install', e => {
   // cache: 'reload' 跳过浏览器自己的 HTTP 缓存，确保装进来的是服务器上的最新文件
-  e.waitUntil(caches.open(CACHE)
-    .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+  e.waitUntil(refreshAssets()
     .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k.startsWith('gymlog-v') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

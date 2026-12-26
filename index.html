@@ -231,7 +231,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '12.09.2';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '12.26.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -532,7 +532,7 @@ function editorHTML(w, m) {
       <div class="exh"><div><div class="exn">${esc(exName(ex))}${ex.bw ? ` <span class="tag">${BWT}</span>` : ''}${ex.timed ? ` <span class="tag">${L('计时', 'Timed')}</span>` : ''}</div>
       ${note ? `<div class="exnote">${esc(note)}</div>` : ''}
       <div class="sub">${lp ? L('上次 ', 'Last ') + fmtMD(lp.date) + L('：', ': ') + esc(lp.sets.map(s => fmtSet(ex, s)).join(L('，', ', '))) : L('暂无历史记录', 'No history yet')}</div></div>
-      <div class="exb">${allDone ? `<button class="btn ghost" data-a="toggleCard">${L('收起', 'Hide')}</button>` : ''}${m === 'a' && Array.isArray(e.alts) && e.alts.length > 1 ? `<button class="btn ghost" style="padding:0 10px;font-size:14px" data-a="swapAlt">${L('换平替', 'Alt')}</button>` : ''}<button class="btn" data-a="exMenu" aria-label="${L('动作操作', 'Exercise options')}">⋯</button></div></div>
+      <div class="exb">${allDone ? `<button class="btn ghost" data-a="toggleCard">${L('收起', 'Hide')}</button>` : ''}${m === 'a' && !allDone && Array.isArray(e.alts) && e.alts.length > 1 ? `<button class="btn ghost" style="padding:0 10px;font-size:14px" data-a="swapAlt">${L('换平替', 'Alt')}</button>` : ''}<button class="btn" data-a="exMenu" aria-label="${L('动作操作', 'Exercise options')}">⋯</button></div></div>
       ${e.sets.map((s, si) => setHTML(ex, s, si, si === cur, `${m}-${ei}-${si}`, labs[si], prevs[si], prs.has(s), m)).join('')}
       <button class="btn addset" data-a="addSet">${L('＋ 添加一组', '＋ Add set')}</button></div>${ssTop ? `<div class="ss-link">↔ ${L('超级组 · 交替完成', 'Superset · alternate sets')}</div>` : ''}`;
   }).join('');
@@ -613,21 +613,34 @@ A.startTpl = b => {
   openCards.clear();
   save(); tab = 'train'; window.scrollTo(0, 0); render();
 };
-// 高峰期一键换平替：仅在当前训练里循环切换 exId，不改原模板；未完成组自动带出平替动作上次成绩
+// 完成组保留原动作。若是超级组的第二个动作，平替要紧跟搭档。
 A.swapAlt = b => {
-  const c = ctx(b); if (!c.e || !Array.isArray(c.e.alts) || c.e.alts.length < 2) return;
-  const idx = c.e.alts.indexOf(c.e.exId), nextId = c.e.alts[(idx + 1) % c.e.alts.length];
+  const { m, w, ei, e } = ctx(b);
+  if (m !== 'a' || !e || !Array.isArray(e.alts) || e.alts.length < 2) return;
+  const remaining = e.sets.filter(s => !s.done);
+  if (!remaining.length) return;
+  const nextId = e.alts[(e.alts.indexOf(e.exId) + 1) % e.alts.length];
   const nextEx = exById(nextId), lp = lastPerf(nextId);
-  c.e.exId = nextId;
+  const fresh = { ...e, exId: nextId, sets: remaining };
   let k = 0;
-  c.e.sets.forEach(s => {
-    if (s.done) return;
-    const ref = lp && (lp.sets[k++] || lp.sets[lp.sets.length - 1]);
+  for (const s of remaining) {
+    const ref = lp && !s.warm && (lp.sets[k++] || lp.sets[lp.sets.length - 1]);
     s.w = ref ? ref.w : 0;
     s.r = ref ? ref.r : (nextEx.timed ? 30 : 10);
-  });
+  }
+  renum(fresh);
+  const done = e.sets.filter(s => s.done);
+  let target = ei;
+  if (done.length) {
+    e.sets = done;
+    renum(e);
+    delete e.ss;
+    if (w.exercises[ei - 1]?.ss) w.exercises.splice(ei, 1, fresh, e);
+    else { target = ei + 1; w.exercises.splice(target, 0, fresh); }
+    openCards.clear();
+  } else w.exercises[ei] = fresh;
   openSet = null;
-  commit(c.m, b);
+  commit(m, b, target);
   toast(L(`已换为「${exName(nextEx)}」`, `Switched to ${exName(nextEx)}`));
 };
 // 照某次历史训练再练一遍（复用动作顺序、组数与超级组配对）
@@ -1849,15 +1862,27 @@ setTimeout(() => { autoEnd(); if (S.active && !document.querySelector('.ov')) to
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
-// 手动更新：清掉离线缓存后从网上重新加载。训练数据存在别处，不受影响
+// 只刷新本应用资源，不清除同域下其他项目的缓存。
 A.update = async () => {
   if (!navigator.onLine) return toast(L('现在没网，联网后再检查更新', 'You are offline. Try again when connected'), true);
   toast(L('正在检查更新…', 'Checking for updates…'));
   try {
-    if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
-    const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) await r.update();
-  } catch (e) {}
-  location.reload();
+    const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (r && r.active) {
+      await r.update();
+      const ok = await new Promise(resolve => {
+        const channel = new MessageChannel();
+        const finish = value => { clearTimeout(timer); channel.port1.close(); resolve(value); };
+        const timer = setTimeout(() => finish(false), 15000);
+        channel.port1.onmessage = e => finish(e.data);
+        r.active.postMessage('refresh', [channel.port2]);
+      });
+      if (!ok) throw new Error('refresh failed');
+    }
+    location.reload();
+  } catch (e) {
+    toast(L('更新失败，请稍后重试', 'Update failed. Please try again later.'), true);
+  }
 };
 </script>
 </body>
