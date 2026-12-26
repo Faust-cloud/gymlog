@@ -31,17 +31,19 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;-webkit-text-size-adjust:100%}
 html{touch-action:manipulation}
-body{overscroll-behavior-y:none}
-body.lock{overflow:hidden}
+/* 只有训练列表滚动，底部两栏参与布局，避免 iOS 恢复时 fixed 层错位。 */
+html,body{overflow:hidden;overscroll-behavior-y:none}
+body{height:100vh;height:100dvh;display:flex;flex-direction:column}
+body.lock main{overflow:hidden}
+header.top,nav.tabs,#timer{flex:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{touch-action:manipulation;cursor:pointer}
 button:disabled{opacity:.35}
-header.top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:calc(env(safe-area-inset-top) + 6px) max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left))}
+header.top{position:relative;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:calc(env(safe-area-inset-top) + 6px) max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left))}
 h1{font-size:24px;margin:0;font-weight:800}
 h2{font-size:17px;margin:18px 4px 6px}
-main{overflow-x:clip;padding:0 max(12px,env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-body.timer-on main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
-/* 键盘弹出时收起底部固定栏，避免它们浮到键盘上方挡住输入框 */
+main{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left))}
+body.kb{height:var(--vvh,100dvh)}
 body.kb nav.tabs,body.kb #timer{display:none!important}
 body.kb main{padding-bottom:24px}
 #hpill{display:none;margin-left:8px;padding:4px 10px;border-radius:12px;background:var(--acc);color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
@@ -112,11 +114,11 @@ body.timer-on.kb #hpill{display:inline-block}
 .secth{font-size:13px;font-weight:700;color:var(--sub);margin:14px 4px 2px}
 input.bad{border-color:var(--danger)!important;box-shadow:0 0 0 2px var(--danger)}
 .addset{width:100%;margin-top:8px;border:1px dashed var(--line);background:none}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--tab);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+nav.tabs{position:relative;z-index:20;display:flex;background:var(--tab);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tabs button{flex:1;min-height:58px;background:none;border:0;color:var(--sub);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .tabs button.on{color:var(--acc)}
 .tabs svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#timer{display:none;position:fixed;z-index:19;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 6px 0 0;box-shadow:0 4px 16px rgba(0,0,0,.2);overflow:hidden}
+#timer{display:none;position:relative;z-index:19;margin:0 max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 6px 0 0;box-shadow:0 4px 16px rgba(0,0,0,.2);overflow:hidden}
 body.timer-on #timer{display:block}
 #timer .row{display:flex;gap:6px;align-items:center;min-height:58px}
 .tnum{flex:1;min-width:0;border:0;background:none;text-align:left;padding:4px 10px;line-height:1.1}
@@ -231,7 +233,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '12.26.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '12.26.2';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -330,7 +332,7 @@ function resolveTplEx(exId) {
   }
   return exById(exId);
 }
-const defState = () => ({ version: VER, exercises: builtins(), templates: defTemplates(), workouts: [], active: null, timer: null, iv: null, settings: { rest: 90, lastBackup: null, sound: 'bg', tplRev: TPL_REV } });
+const defState = () => ({ version: VER, exercises: builtins(), templates: defTemplates(), workouts: [], active: null, timer: null, iv: null, settings: { rest: 90, lastBackup: null, sound: 'mix', audioRev: 1, tplRev: TPL_REV } });
 
 // 以后升级数据结构时在这里按 version 逐级迁移
 function migrate(d) {
@@ -352,6 +354,9 @@ function migrate(d) {
   s.timer = d.timer || null;
   s.iv = d.iv && IV[d.iv.kind] && IV[d.iv.kind].plan ? d.iv : null;
   s.settings = Object.assign(s.settings, d.settings || {});
+  // 旧版默认用媒体占用播放通道。仅迁移一次，之后尊重手动选择。
+  if (!d.settings?.audioRev && s.settings.sound === 'bg') s.settings.sound = 'mix';
+  s.settings.audioRev = 1;
   // 一次性安全迁移：把 localStorage 里旧版 t_a_ul / t_b_ul 同步到新版，不触碰 workouts / exercises / 其余设置
   if ((d.settings && d.settings.tplRev || 0) < TPL_REV) {
     const defs = Object.fromEntries(defTemplates().map(t => [t.id, t]));
@@ -575,7 +580,7 @@ function commit(m, anchor, key) {
   if (k == null || !card) return;
   const n = document.querySelector(`.card[data-m="${m}"][data-ei="${k}"]`); if (!n) return;
   const d = n.getBoundingClientRect().top - top;
-  if (Math.abs(d) > 1) scroller ? scroller.scrollTop += d : window.scrollBy(0, d);
+  if (Math.abs(d) > 1) scroller ? scroller.scrollTop += d : $('#main').scrollBy(0, d);
 }
 const renum = e => e.sets.forEach((s, i) => s.n = i + 1);
 function firstSet(ex, lp, done) {
@@ -584,7 +589,7 @@ function firstSet(ex, lp, done) {
 }
 
 const A = {}; // 所有点击动作
-A.tab = b => { tab = b.dataset.tab; window.scrollTo(0, 0); render(); };
+A.tab = b => { tab = b.dataset.tab; $('#main').scrollTop = 0; render(); };
 A.start = () => { S.active = { id: uid(), start: Date.now(), end: null, exercises: [] }; save(); rTrain(); setTimeout(() => A.addEx($('[data-a="addEx"]')), 50); };
 // 从模板一键开练：自动带出整套动作、预设组数、上次重量、超级组配对和动作备注
 function buildSetsFromLast(ex, count, lp) {
@@ -611,7 +616,7 @@ A.startTpl = b => {
   if (tpl.pre) S.active.pre = tpl.pre;
   if (tpl.post) S.active.post = tpl.post;
   openCards.clear();
-  save(); tab = 'train'; window.scrollTo(0, 0); render();
+  save(); tab = 'train'; $('#main').scrollTop = 0; render();
 };
 // 完成组保留原动作。若是超级组的第二个动作，平替要紧跟搭档。
 A.swapAlt = b => {
@@ -658,7 +663,7 @@ A.repeatW = b => {
   });
   S.active = { id: uid(), start: Date.now(), end: null, exercises: exs };
   if (src.tplId) S.active.tplId = src.tplId;
-  save(); tab = 'train'; window.scrollTo(0, 0); render();
+  save(); tab = 'train'; $('#main').scrollTop = 0; render();
   toast(L('已带出上次动作，开练！', 'Workout loaded. Let’s go!'));
 };
 A.tplManage = () => {
@@ -741,7 +746,7 @@ A.resume = b => {
     S.workouts = S.workouts.filter(x => x.id !== w.id);
     const a = JSON.parse(JSON.stringify(w)); a.end = null; delete a.auto; a.last = Date.now(); S.active = a;
   })) return;
-  tab = 'train'; window.scrollTo(0, 0); render(); toast(L('已回到这次训练，接着记', 'Back in this workout'));
+  tab = 'train'; $('#main').scrollTop = 0; render(); toast(L('已回到这次训练，接着记', 'Back in this workout'));
 };
 A.addEx = b => {
   if (!b) return;
@@ -859,12 +864,22 @@ document.addEventListener('focusin', e => { if (isField(e.target)) document.body
 document.addEventListener('focusout', () => setTimeout(() => {
   if (isField(document.activeElement)) return;
   document.body.classList.remove('kb');
-  if (window.visualViewport && visualViewport.offsetTop > 0) window.scrollTo(window.scrollX, window.scrollY);
+  if (window.visualViewport && visualViewport.offsetTop > 0) window.scrollTo(0, 0);
 }, 80));
 // 弹层跟随可见区域（键盘弹出时可见区域变小）
 // 只在数值变化时写 CSS 变量：每次都写会让整页重算样式，滚动和切回 App 时容易卡
 let vvT = -1, vvH = -1;
-function syncVV() { const v = window.visualViewport; if (!v) return; const t = Math.round(v.offsetTop), h = Math.round(v.height); if (t === vvT && h === vvH) return; vvT = t; vvH = h; const r = document.documentElement.style; r.setProperty('--vvt', t + 'px'); r.setProperty('--vvh', h + 'px'); }
+function syncVV() {
+  const v = window.visualViewport;
+  if (!v || document.hidden || v.height <= 0) return;
+  const t = Math.max(0, Math.round(v.offsetTop)), h = Math.round(v.height);
+  if (t === vvT && h === vvH) return;
+  vvT = t; vvH = h;
+  const r = document.documentElement.style;
+  r.setProperty('--vvt', t + 'px');
+  r.setProperty('--vvh', h + 'px');
+}
+window.addEventListener('resize', syncVV);
 if (window.visualViewport) { visualViewport.addEventListener('resize', syncVV); visualViewport.addEventListener('scroll', syncVV); }
 
 A.finish = async (b, e, quick) => {   // quick：跳过“确定结束吗”的确认
@@ -904,7 +919,12 @@ function detailHTML(w) {
 // 列表里的一行摘要：动作名 + 有氧，组数容量 + 有氧分钟
 const wNames = w => w.exercises.map(e => exName(exById(e.exId))).concat((w.cardio || []).map(c => IV[c.kind] ? IV[c.kind].name : '')).join(LIST_SEP);
 const wSum = w => { const st = stats(w), cm = Math.round(cardioMin(w)); return [st.n ? `${setsTxt(st.n)} · ${fmtKg(st.v)}` : '', cm ? L(`有氧 ${cm} 分钟`, `${cm} min cardio`) : ''].filter(Boolean).join(' · '); };
-A.restPick = () => openRestPicker();
+A.restPick = b => {
+  if (b.closest('#timer') && soundMode() === 'bg' && !armed() && S.timer?.end > Date.now() + 1500) {
+    return restAudio((S.timer.end - Date.now()) / 1000);
+  }
+  openRestPicker();
+};
 
 /* ========== 动作库：选择 / 管理 ========== */
 // 每个动作 / 部位最近一次练的时间（只算完成的正式组）。S.workouts 按时间倒序，第一次遇到的就是最近的
@@ -991,7 +1011,7 @@ async function delExercise(ex) {
 }
 /* ========== 组间休息计时器（基于结束时间戳，锁屏/切后台也准确） ========== */
 const PRESETS = [60, 90, 120, 180];
-function startTimer(sec) { const now = Date.now(); S.timer = { start: now, end: now + sec * 1000, alerted: false }; save(); alarmOff(); restAudio(sec); clockSync(sec); renderTimer(); }
+function startTimer(sec) { const now = Date.now(); S.timer = { start: now, end: now + sec * 1000, alerted: false }; save(); alarmOff(); unlockAudio(); restAudio(sec); clockSync(sec); renderTimer(); }
 function stopTimer() { S.timer = null; save(); alarmOff(); restAudio(0); renderTimer(); }
 function setRest(sec) {
   S.settings.rest = sec;
@@ -1007,11 +1027,11 @@ function renderTimer() {
     if (rem < -60000) return stopTimer();         // 超时 1 分钟后自动收起
     $('#tnum').textContent = L('时间到！', 'Time’s up!'); $('#tlab').textContent = L('开始下一组', 'Start your next set');
     $('#tprog').style.transform = 'scaleX(1)'; $('#tskip').textContent = L('关闭', 'Close'); $('#hpill').textContent = L('时间到', 'Go');
-    if (!t.alerted) { t.alerted = true; save(); alarm(rem > -10000); }
+    if (!t.alerted) { t.alerted = true; save(); alarm(rem > -1500 && t.end > lastHiddenUntil && !document.hidden); }
     else $('#timer').classList.add('alarm');
   } else {
     const txt = fmtClock(rem + 999);
-    $('#tnum').textContent = txt; $('#tlab').textContent = soundMode() === 'bg' && !armed() ? L('提示音被打断了 · 点一下屏幕恢复', 'Alarm was interrupted · tap to restore') : L(`组间休息 ${S.settings.rest} 秒 · 点此修改`, `Rest ${S.settings.rest}s · tap to change`); $('#hpill').textContent = L('休息 ', 'Rest ') + txt;
+    $('#tnum').textContent = txt; $('#tlab').textContent = soundMode() === 'bg' && !armed() ? L('点倒计时恢复提示音', 'Alarm was interrupted · tap to restore') : L(`组间休息 ${S.settings.rest} 秒 · 点此修改`, `Rest ${S.settings.rest}s · tap to change`); $('#hpill').textContent = L('休息 ', 'Rest ') + txt;
     $('#tprog').style.transform = 'scaleX(' + Math.max(0, Math.min(1, 1 - rem / (t.end - t.start))) + ')'; $('#tskip').textContent = L('跳过', 'Skip');
   }
 }
@@ -1034,13 +1054,14 @@ function openRestPicker() {
     .then(v => { if (v === 'c') A.restCustom(); else if (v && v !== 'no') setRest(+v); });
 }
 
-/* 提示音的三种方式（设置里可切换）：
+/* 提示音的四种方式（设置里可切换）：
    bg  ：完成一组时开始播放一段“静音 + 结尾提示音”的音频。它作为媒体播放，锁屏、切到别的 App
          时也会继续播，并且不受侧边静音开关影响；代价是会暂停你正在放的音乐。
-         如果别的 App 出声把它打断了，回到本工具点一下屏幕就会按剩余时间重新接上。
+         被打断后仅点倒计时才恢复。
+   clock ：使用快捷指令启动系统计时器。
    mix ：只在打开本工具时用 Web Audio 响一下，不打断音乐；静音开关打开时听不到。
    off ：不出声，只闪屏。 */
-const soundMode = () => S.settings.sound || 'bg';
+const soundMode = () => S.settings.sound || 'mix';
 function applyAudioSession() { try { if ('audioSession' in navigator) navigator.audioSession.type = soundMode() === 'bg' ? 'playback' : 'ambient'; } catch (e) {} }
 // 柔和的「叮—咚」：A5→F5 两个音，正弦基音加少量泛音，敲下去后自然衰减，连响两遍
 const CHIME = [[0, 880], [.48, 698.46], [1.6, 880], [2.08, 698.46]], CHIME_LEN = 3.8, chimeCache = {};
@@ -1100,38 +1121,34 @@ function restAudio(sec, quiet) {
   if (sec <= 0 || soundMode() !== 'bg') { if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; return Promise.resolve(true); }
   return playRA(makeWav(Math.min(900, Math.max(.05, sec))), L('组间休息 ' + Math.round(sec) + ' 秒', 'Rest ' + Math.round(sec) + 's'), quiet);
 }
-// 被打断（别的 App 出声、页面被系统重载、拔了耳机）后，按剩余时间重新接上
-function rearm() {
-  if (S.iv) return ivAudio(true);
-  const t = S.timer; if (!t || soundMode() !== 'bg' || armed()) return;
-  const rem = t.end - Date.now(); if (rem > 1500) restAudio(rem / 1000, true);
-}
-
-// Web Audio：不打断音乐模式用，也是锁屏模式在前台时的备用；iOS 必须在用户手势里先解锁一次
+// 仅在启动计时或试听时初始化，不在普通触屏或切回时抢占音频。
 let AC = null;
 function unlockAudio() {
-  if (soundMode() === 'off') return;
+  if (soundMode() !== 'mix' || document.hidden) return;
   try {
     if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; AC = new C(); }
     if (AC.state !== 'running') { AC.resume(); const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(0); }
   } catch (e) {}
 }
-['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => { unlockAudio(); rearm(); }, { passive: true, capture: true }));
+let previewTimer = 0;
 function chimeAC() {
-  if (!AC) return;
+  if (!AC || document.hidden || soundMode() !== 'mix') return;
   try {
-    AC.resume(); const c = chimeData(AC.sampleRate), b = AC.createBuffer(1, c.length, AC.sampleRate);
-    b.getChannelData(0).set(c);
-    const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(AC.currentTime + .05);
+    const sr = AC.sampleRate, b = AC.createBuffer(1, Math.round(sr * .65), sr);
+    tone(b.getChannelData(0), sr, 0, 660, .1, .16);
+    const src = AC.createBufferSource();
+    src.buffer = b; src.connect(AC.destination);
+    // 恢复被系统挂起的上下文时不排队补播过期提醒。
+    const ctx = AC, at = Date.now();
+    ctx.resume().then(() => {
+      if (ctx === AC && !document.hidden && soundMode() === 'mix' && Date.now() - at < 500) src.start();
+    }).catch(() => {});
   } catch (e) {}
 }
 function alarm(sound) {
   $('#timer').classList.add('alarm');
   const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-  if (!sound || soundMode() === 'off' || soundMode() === 'clock') return;   // 系统计时器自己会响
-  if (soundMode() === 'mix') return chimeAC();
-  if (armed()) return;                                  // 音频结尾自己会响（或已经响过）
-  restAudio(.05, true).then(ok => ok || chimeAC());                 // 音频被打断过：现在补响
+  if (sound && soundMode() === 'mix') chimeAC();
 }
 function alarmOff() { $('#timer').classList.remove('alarm'); $('#flash').classList.remove('go'); }
 /* clock 模式：让「快捷指令」用 iPhone 时钟 App 开一个系统计时器。系统闹铃在放视频、听歌、锁屏、
@@ -1143,13 +1160,24 @@ function clockSync(sec) {
   const s = sec < 1.5 ? 0 : Math.round(sec);
   location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SC_NAME) + '&input=text&text=' + s;
 }
-A.sound = b => { S.settings.sound = b.dataset.k; save(); applyAudioSession(); unlockAudio(); if (S.timer) restAudio(soundMode() === 'bg' ? (S.timer.end - Date.now()) / 1000 : 0); rSet(); };
+A.sound = b => {
+  clearTimeout(previewTimer);
+  stopRA();
+  if (AC) { AC.close().catch(() => {}); AC = null; }
+  S.settings.sound = b.dataset.k;
+  save(); applyAudioSession();
+  if (S.timer && !S.timer.alerted) {
+    unlockAudio();
+    restAudio((S.timer.end - Date.now()) / 1000);
+  }
+  rSet();
+};
 A.testSound = () => {
   const m = soundMode();
   if (m === 'off') return toast(L('当前是「只闪屏」，不会出声', 'Set to “Flash only”, so no sound'));
   if (m === 'clock') { if (S.timer) return toast(L('正在休息计时，等这次结束后再试', 'A rest timer is running. Try after it ends')); clockSync(5); return; }
   if (m === 'bg') { if (S.timer) return toast(L('正在休息计时，等这次结束后再试', 'A rest timer is running. Try after it ends')); restAudio(5); toast(L('5 秒后响。现在可以锁屏或切到别的 App 试试', 'Plays in 5 s. Try locking the phone or switching apps')); }
-  else { unlockAudio(); setTimeout(chimeAC, 300); toast(L('如果静音开关开着，这个模式听不到', 'You won’t hear this mode with the silent switch on')); }
+  else { unlockAudio(); clearTimeout(previewTimer); previewTimer = setTimeout(chimeAC, 300); toast(L('如果静音开关开着，这个模式听不到', 'You won’t hear this mode with the silent switch on')); }
 };
 
 /* ========== 有氧间歇 ==========
@@ -1229,10 +1257,10 @@ function ivWav(k, fromSec) {
   return new Blob([buf], { type: 'audio/wav' });
 }
 function cueAC(c) {
-  if (!AC) return;
+  if (!AC || document.hidden || soundMode() !== 'mix') return;
   try {
     AC.resume(); const sr = AC.sampleRate, d = new Float32Array(Math.round(sr * 3.6));
-    CUES[c].forEach(([o, f, tau, a]) => tone(d, sr, o, f, tau, a * .9));
+    CUES[c].forEach(([o, f, tau, a]) => tone(d, sr, o, f, tau, a * .25));
     const b = AC.createBuffer(1, d.length, sr); b.getChannelData(0).set(d);
     const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(AC.currentTime + .05);
   } catch (e) {}
@@ -1333,10 +1361,10 @@ function renderIv() {
   const iv = S.iv; if (!iv || !ivOv) return;
   const k = iv.kind, pos = ivPos(iv), p = ivAt(k, pos), q = s => ivOv.querySelector(`[data-x="${s}"]`);
   if (p.type === 'end') return endIv(true, true);
-  if (ivLast >= 0 && p.i !== ivLast && !iv.paused) {        // 前台看到切换：闪一下；不打断音乐模式在这里出声；媒体音频被打断时补响
+  if (ivLast >= 0 && p.i !== ivLast && !iv.paused) {        // 前台看到切换：闪一下；不打断音乐模式在这里出声
     try { ivOv.animate([{ filter: 'brightness(1.9)' }, { filter: 'brightness(1)' }], { duration: 500, iterations: 3 }); } catch (e) {}   // 全屏盖住了 #flash，直接让整屏亮几下
     const c = p.type === 'hard' ? 'go' : 'easy';
-    if (soundMode() === 'mix' || (ivUsesMedia() && !armed())) cueAC(c);
+    if (soundMode() === 'mix') cueAC(c);
   }
   ivLast = p.i;
   const names = k === 'sprint' ? SPRINT_PH : PH, plan = IV[k].plan, nx = plan[p.i + 1];
@@ -1616,16 +1644,16 @@ function rSet() {
   const lb = S.settings.lastBackup, kb = Math.round(((localStorage.getItem(KEY) || '').length * 2) / 1024);
   const custom = S.exercises.filter(e => e.custom && !e.deleted).length, SND = soundMode();
   const sndDesc = EN
-    ? { bg: 'Rings with the phone locked, in other apps, or on silent. Trade-off: it pauses your music, and a video or song started during rest can cut it off.', mix: 'Won’t interrupt music, but only rings while this app is on screen, and not on silent.', clock: 'Uses the iPhone Clock timer, so it rings over videos and music. Each set briefly opens the Shortcuts app; tap the back link in the top-left corner to return.', off: 'No sound. The screen flashes when you come back to the app.' }
-    : { bg: '锁屏、切到别的 App、开着静音开关都会响。代价：会暂停正在放的音乐；休息时再去放视频或听歌，它会被打断。', mix: '不会打断音乐，但只有屏幕亮着、停留在本工具时才响；静音开关打开时听不到。', clock: '用 iPhone 时钟 App 的计时器提醒，看视频、听歌时照样响。每做完一组会跳到「快捷指令」一下，点左上角返回即可。', off: '不出声，只在回到本工具时闪屏提醒。' };
+    ? { bg: 'Rings with the phone locked, in other apps, or on silent. Trade-off: it pauses your music, and a video or song started during rest can cut it off.', mix: 'One soft cue in the foreground. No background or catch-up sound. Silent mode may mute it.', clock: 'Uses the iPhone Clock timer, so it rings over videos and music. Each set briefly opens the Shortcuts app; tap the back link in the top-left corner to return.', off: 'No sound. The screen flashes when you come back to the app.' }
+    : { bg: '锁屏、切到别的 App、开着静音开关都会响。代价：会暂停正在放的音乐；休息时再去放视频或听歌，它会被打断。', mix: '前台到点轻响一声，不占用音乐播放器。锁屏、切到其他 App 时不响，回来不补响。静音模式下可能听不到。', clock: '用 iPhone 时钟 App 的计时器提醒，看视频、听歌时照样响。每做完一组会跳到「快捷指令」一下，点左上角返回即可。', off: '不出声，只在回到本工具时闪屏提醒。' };
   const clockHow = SND !== 'clock' ? '' : `<div class="tip" style="margin:10px 0 0">${L(`<b>第一次用要先建一个快捷指令</b><ol><li>打开「快捷指令」App，点右上角 ＋</li><li>点顶部名称，改成 <b>${SC_NAME}</b>（一字不差）</li><li>添加「如果」动作：输入选「快捷指令输入」，条件选「是」，值填 <b>0</b></li><li>在「如果」下面添加「取消计时器」</li><li>在「否则」下面添加「启动计时器」，时长点进去选变量「快捷指令输入」，单位选「秒」</li><li>点「完成」，回来点下面的试听</li></ol>`, `<b>One-time setup: create a shortcut</b><ol><li>Open the Shortcuts app and tap ＋</li><li>Rename it to <b>${SC_NAME}</b> (exactly)</li><li>Add an “If” action: Shortcut Input · is · <b>0</b></li><li>Under “If”, add “Cancel Timer”</li><li>Under “Otherwise”, add “Start Timer”; set the duration to the Shortcut Input variable, in seconds</li><li>Tap Done, then come back and test below</li></ol>`)}</div>`;
   const ago = lb ? Math.floor((Date.now() - lb) / DAY) : 0;
   $('#main').innerHTML = `
     <h2>${L('组间休息', 'Rest between sets')}</h2><div class="card"><div class="chips" style="flex-wrap:wrap">${PRESETS.map(p => `<button class="chip ${p === S.settings.rest ? 'on' : ''}" data-a="rest" data-s="${p}">${p}${L('秒', 's')}</button>`).join('')}<button class="chip ${PRESETS.includes(S.settings.rest) ? '' : 'on'}" data-a="restCustom">${PRESETS.includes(S.settings.rest) ? L('自定义', 'Custom') : S.settings.rest + L('秒', 's')}</button></div><div class="sub" style="margin-top:8px">${L('完成一组后自动开始倒计时。', 'The timer starts when you finish a set.')}</div></div>
     <h2>${L('休息结束提醒', 'Rest alarm')}</h2><div class="card">
-      <div class="seg" style="margin-top:0">${[['bg', L('锁屏也响', 'Always ring')], ['clock', L('系统计时器', 'Clock timer')], ['mix', L('不打断音乐', 'Keep music')], ['off', L('只闪屏', 'Flash only')]].map(([k, t]) => `<button class="${SND === k ? 'on' : ''}" data-a="sound" data-k="${k}">${t}</button>`).join('')}</div>
+      <div class="seg" style="margin-top:0">${[['mix', L('音乐优先', 'Keep music')], ['bg', L('锁屏也响', 'Lock screen')], ['clock', L('系统计时器', 'Clock timer')], ['off', L('只闪屏', 'Flash only')]].map(([k, t]) => `<button class="${SND === k ? 'on' : ''}" data-a="sound" data-k="${k}">${t}</button>`).join('')}</div>
       <div class="sub">${sndDesc[SND]}</div>${clockHow}
-      <button class="btn big" data-a="testSound">${L('试听提醒（5 秒后响）', 'Test alarm (rings in 5 s)')}</button></div>
+      <button class="btn big" data-a="testSound">${SND === 'mix' || SND === 'off' ? L('试听提醒', 'Test alarm') : L('试听提醒（5 秒后响）', 'Test alarm (rings in 5 s)')}</button></div>
     <h2>${L('自动结束训练', 'Auto-finish')}</h2><div class="card"><div class="chips" style="flex-wrap:wrap">${[[10, L('10 分钟', '10 min')], [20, L('20 分钟', '20 min')], [30, L('30 分钟', '30 min')], [0, L('不自动结束', 'Off')]].map(([v, t]) => `<button class="chip ${idleMin() === v ? 'on' : ''}" data-a="idle" data-v="${v}">${t}</button>`).join('')}</div>
       <div class="sub" style="margin-top:8px">${idleMin() ? L(`训练中超过 ${idleMin()} 分钟没有任何操作，就自动结束并保存，结束时间按最后一组完成的时间算。弹窗里可以撤销。`, `After ${idleMin()} minutes with no activity, the workout finishes and saves itself, ending at your last completed set. You can undo it.`) : L('不会自动结束，记得自己点「结束训练」。', 'Workouts never finish on their own. Remember to tap Finish.')}</div></div>
     <h2>${L('每周有氧目标', 'Weekly cardio goal')}</h2><div class="card"><div class="chips" style="flex-wrap:wrap">${[[60, L('60 分钟', '60 min')], [90, L('90 分钟', '90 min')], [150, L('150 分钟', '150 min')], [0, L('不设目标', 'None')]].map(([v, t]) => `<button class="chip ${(S.settings.cgoal == null ? 60 : S.settings.cgoal) === v ? 'on' : ''}" data-a="cgoal" data-v="${v}">${t}</button>`).join('')}</div>
@@ -1812,33 +1840,44 @@ function render() {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b, e); });
 setInterval(() => { if (S.timer) renderTimer(); if (S.iv) renderIv(); updElapsed(); autoEnd(); }, 500);
-/* 切后台/切回 App 修复 iOS PWA 画面错乱：
-   1. 切后台时主动 blur 输入框并清掉 kb 状态，防止 iOS 后台收起键盘不触发 focusout 导致底部栏消失；
-   2. 切回时在 2 帧后和 300ms（iOS 切换动画结束）分两次强制重算视口变量并触发 fixed 重排；
-   3. 不再在 document.hidden 时偷偷 reload，避免 iOS 挂起中途刷新造成半渲染撕裂。 */
-let resumeQ = false, resumeT = 0;
+// 只在离开时收键盘。恢复动画期间用户可能已经开始下一次输入。
+let resumeFrame = 0, resumeT = 0, lastHiddenUntil = 0;
+function cancelResume() {
+  cancelAnimationFrame(resumeFrame);
+  clearTimeout(resumeT);
+}
 function snapLayout() {
-  if (isField(document.activeElement) && (!window.visualViewport || visualViewport.height >= window.innerHeight - 80)) {
-    try { document.activeElement.blur(); } catch (e) {}
+  document.body.classList.toggle('kb', !!isField(document.activeElement));
+  document.body.classList.toggle('lock', !!document.querySelector('.ov'));
+  if (!isField(document.activeElement) && (!window.visualViewport || visualViewport.scale === 1)) {
+    window.scrollTo(0, 0);
   }
-  if (!isField(document.activeElement)) document.body.classList.remove('kb');
-  vvT = -1; vvH = -1; syncVV();
-  window.scrollTo(window.scrollX, window.scrollY);
+  syncVV();
 }
 function onResume() {
-  if (resumeQ) return; resumeQ = true;
-  clearTimeout(resumeT);
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    resumeQ = false;
+  cancelResume();
+  if (document.hidden) return;
+  lastHiddenUntil = Date.now();
+  resumeFrame = requestAnimationFrame(() => {
+    if (document.hidden) return;
     snapLayout();
-    if (AC) AC.resume().catch(() => {});
-    renderTimer(); updElapsed(); if (tab === 'progress') drawChart();
-    resumeT = setTimeout(() => { snapLayout(); autoEnd(); }, 320);
-  }));
+    renderTimer(); updElapsed();
+    if (S.iv) renderIv();
+    if (tab === 'progress') drawChart();
+    resumeT = setTimeout(() => {
+      if (document.hidden) return;
+      snapLayout(); autoEnd();
+    }, 320);
+  });
 }
 function onHide() {
-  if (isField(document.activeElement)) { try { document.activeElement.blur(); } catch (e) {} }
+  cancelResume();
+  clearTimeout(previewTimer);
+  if (isField(document.activeElement)) document.activeElement.blur();
   document.body.classList.remove('kb');
+  const style = document.documentElement.style;
+  style.removeProperty('--vvt'); style.removeProperty('--vvh');
+  vvT = vvH = -1;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); else onResume(); });
 window.addEventListener('pagehide', onHide);
@@ -1853,7 +1892,7 @@ applyAudioSession(); syncVV();
 render();
 // 打开时先看是不是早该结束了；没结束才提示“已恢复”
 if (S.iv && !S.active) S.iv = null;
-if (S.iv) { openIv(); if (ivUsesMedia() && !S.iv.paused) toast(L('有氧还在进行，点一下屏幕恢复提示音', 'Cardio still running. Tap the screen to restore the cues')); }
+if (S.iv) { openIv(); if (ivUsesMedia() && !S.iv.paused) toast(L('有氧还在进行，暂停再继续可恢复提示音', 'Cardio still running. Pause and resume to restore cues')); }
 setTimeout(() => { autoEnd(); if (S.active && !document.querySelector('.ov')) toast(L('已恢复进行中的训练', 'Resumed your workout in progress')); }, 300);
 
 /* ========== 离线支持 ========== */
