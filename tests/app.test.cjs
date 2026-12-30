@@ -106,6 +106,34 @@ test('resume never blurs a newly focused field or keeps stale keyboard state', a
   await p.waitForSelector('#tabs');
   assert.equal(await p.evaluate(() => document.body.classList.contains('kb')),false);
 });
+test('keyboard layout reaches the bottom of a panned visual viewport', async t => {
+  const p = await openApp(t);
+  await p.setViewportSize({width:390,height:844});
+  await p.click('[data-a=startTpl][data-id=t_a_ul]');
+  const field = p.locator('input[data-f=r]').first();
+  await field.focus();
+  const layout = async (height, offsetTop, pageTop, scrollEvent = false) => p.evaluate(values => {
+    const v = window.visualViewport;
+    for (const key of ['height', 'offsetTop', 'pageTop']) {
+      Object.defineProperty(v, key, {configurable:true, value:values[key]});
+    }
+    if (values.scrollEvent) window.dispatchEvent(new Event('scroll'));
+    else v.dispatchEvent(new Event('resize'));
+    const main = document.querySelector('main').getBoundingClientRect();
+    return [main.bottom + window.scrollY, getComputedStyle(document.querySelector('#tabs')).display];
+  }, {height, offsetTop, pageTop, scrollEvent});
+  assert.deepEqual(await layout(480, 0, 0), [480, 'none']);
+  // The keyboard height is unchanged when iOS pans to reveal the field.
+  assert.deepEqual(await layout(480, 180, 180), [660, 'none']);
+  // A layout viewport scroll can also move the visible bottom independently of offsetTop.
+  assert.deepEqual(await layout(480, 180, 230, true), [710, 'none']);
+  await field.fill('12');
+  assert.equal(await p.evaluate(() => S.active.exercises[0].sets[0].r), 12);
+  await field.blur();
+  await layout(844, 0, 0);
+  await p.waitForSelector('#tabs');
+  assert.equal(await p.locator('#tabs').evaluate(el => el.getBoundingClientRect().bottom), 844);
+});
 test('music mode has a single quiet foreground cue and no media playback',async t=>{
   const p=await openApp(t);
   await p.evaluate(()=>{

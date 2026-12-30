@@ -43,7 +43,8 @@ header.top{position:relative;z-index:5;background:var(--bg);display:flex;align-i
 h1{font-size:24px;margin:0;font-weight:800}
 h2{font-size:17px;margin:18px 4px 6px}
 main{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left))}
-body.kb{height:var(--vvh,100dvh)}
+/* iOS 可能把可见视口向下平移；训练列表需延伸到视口底部，而非只取其高度。 */
+body.kb{height:var(--vvb,100dvh)}
 body.kb nav.tabs,body.kb #timer{display:none!important}
 body.kb main{padding-bottom:24px}
 #hpill{display:none;margin-left:8px;padding:4px 10px;border-radius:12px;background:var(--acc);color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
@@ -237,7 +238,7 @@ html[lang=en] .catname{width:78px}html[lang=en] .catnum{width:60px}
 'use strict';
 /* ========== 数据层 ========== */
 const KEY = 'gymlog_v1', VER = 1, DAY = 864e5;
-const APPVER = '12.26.3';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
+const APPVER = '12.30.1';   // 每次发布新版改一下这里，设置页底部会显示，方便确认手机上是不是新版
 /* 界面语言：默认跟随系统，设置里可以改（改完刷新页面）。
    存在单独的 key 里，不进备份；数据里的部位、内置动作名仍然存中文，只在显示时翻译 */
 const LANG_KEY = 'gymlog_lang';
@@ -937,26 +938,30 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ma
 document.addEventListener('focusin', e => { if (e.target.matches('input[data-f]')) setTimeout(() => e.target.select(), 30); });
 // 键盘弹出时收起底部固定栏；收起键盘后把 iOS 顶上去的页面拉回原位
 const isField = el => el && el.matches && el.matches('input:not([type=checkbox]):not([type=file]),textarea,select');
-document.addEventListener('focusin', e => { if (isField(e.target)) document.body.classList.add('kb'); });
+document.addEventListener('focusin', e => { if (isField(e.target)) { syncVV(); document.body.classList.add('kb'); } });
 document.addEventListener('focusout', () => setTimeout(() => {
   if (isField(document.activeElement)) return;
   document.body.classList.remove('kb');
-  if (window.visualViewport && visualViewport.offsetTop > 0) window.scrollTo(0, 0);
+  window.scrollTo(0, 0);
+  syncVV();
 }, 80));
 // 弹层跟随可见区域（键盘弹出时可见区域变小）
 // 只在数值变化时写 CSS 变量：每次都写会让整页重算样式，滚动和切回 App 时容易卡
-let vvT = -1, vvH = -1;
+let vvT = -1, vvH = -1, vvB = -1;
 function syncVV() {
   const v = window.visualViewport;
   if (!v || document.hidden || v.height <= 0) return;
   const t = Math.max(0, Math.round(v.offsetTop)), h = Math.round(v.height);
-  if (t === vvT && h === vvH) return;
-  vvT = t; vvH = h;
+  const b = Math.round(Math.max(0, v.pageTop) + v.height);
+  if (t === vvT && h === vvH && b === vvB) return;
+  vvT = t; vvH = h; vvB = b;
   const r = document.documentElement.style;
   r.setProperty('--vvt', t + 'px');
   r.setProperty('--vvh', h + 'px');
+  r.setProperty('--vvb', b + 'px');
 }
 window.addEventListener('resize', syncVV);
+window.addEventListener('scroll', syncVV);
 if (window.visualViewport) { visualViewport.addEventListener('resize', syncVV); visualViewport.addEventListener('scroll', syncVV); }
 
 A.finish = async (b, e, quick) => {   // quick：跳过“确定结束吗”的确认
@@ -2049,7 +2054,8 @@ function onHide() {
   document.body.classList.remove('kb');
   const style = document.documentElement.style;
   style.removeProperty('--vvt'); style.removeProperty('--vvh');
-  vvT = vvH = -1;
+  style.removeProperty('--vvb');
+  vvT = vvH = vvB = -1;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); else onResume(); });
 window.addEventListener('pagehide', onHide);
